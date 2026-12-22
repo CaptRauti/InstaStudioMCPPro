@@ -2,7 +2,7 @@
   "name": "insta360-studio-mcp-pro",
   "version": "2.0.0-beta.30",
   "private": true,
-  "description": "MCP server for Insta360 Studio: .insproj JSON editing, gRPC thumbnail/export services, and deterministic GUI export on Windows",
+  "description": "Insta Studio MCP Pro: independent MCP server for Insta360 Studio on Windows. Not affiliated with or supported by Insta360.",
   "type": "module",
   "bin": {
     "insta360-studio-mcp-pro": "src/server.mjs"

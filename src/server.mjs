@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Insta360 Studio MCP server — drives the app's real gRPC services instead of
+// Insta Studio MCP Pro — drives the app's real gRPC services instead of
 // screenshot clicking.
 //
 // Architecture note: Insta360 Studio ships two helper services
@@ -149,6 +149,7 @@ const restrictedBuild = true;
 
 const server = new McpServer({
   name: "insta360-studio-mcp-pro",
+  title: "Insta Studio MCP Pro",
   version: "2.0.0-beta.30",
 });
 

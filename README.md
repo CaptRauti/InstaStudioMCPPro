@@ -1,10 +1,12 @@
-# Insta360 Studio MCP Pro
+# Insta Studio MCP Pro
+
+> **Independent project by CaptRauti. Not affiliated with, endorsed by or supported by Insta360.**
 
 [English](README.md) · [Deutsch](docs/readme/README.de.md) · [Français](docs/readme/README.fr.md) · [Español](docs/readme/README.es.md) · [Italiano](docs/readme/README.it.md) · [Português](docs/readme/README.pt.md) · [Nederlands](docs/readme/README.nl.md) · [Polski](docs/readme/README.pl.md) · [Čeština](docs/readme/README.cs.md) · [Slovenčina](docs/readme/README.sk.md) · [Slovenščina](docs/readme/README.sl.md) · [Hrvatski](docs/readme/README.hr.md) · [Română](docs/readme/README.ro.md) · [Български](docs/readme/README.bg.md) · [Ελληνικά](docs/readme/README.el.md) · [Magyar](docs/readme/README.hu.md) · [Dansk](docs/readme/README.da.md) · [Svenska](docs/readme/README.sv.md) · [Suomi](docs/readme/README.fi.md) · [Eesti](docs/readme/README.et.md) · [Latviešu](docs/readme/README.lv.md) · [Lietuvių](docs/readme/README.lt.md) · [Gaeilge](docs/readme/README.ga.md) · [Malti](docs/readme/README.mt.md)
 
 **Turn 360° and flat footage into editable Insta360 Studio projects with your MCP assistant. Plan cuts, adjust framing and check exports on Windows.**
 
-[**Download the ZIP · 2.0.0-beta.30**](https://github.com/CaptRauti/Insta360StudioMCP/releases/tag/v2.0.0-beta.30) · [MIT](LICENSE) · Windows 11 · stdio
+[MIT](LICENSE) · Windows 11 · stdio
 
 > Extract to a fresh folder. Work on copies. Close Studio before offline edits.
 
@@ -18,7 +20,7 @@ python -m pip install numpy opencv-python
 npm run doctor
 ```
 
-MCP → `node C:/Tools/Insta360StudioMCP/src/server.mjs` → `studio_status`
+MCP → `node C:/Tools/InstaStudioMCPPro/src/server.mjs` → `studio_status`
 
 
 ## From a folder of clips to a reviewable cut
@@ -38,7 +40,7 @@ Start with a question, not an export. Ask your MCP client to inspect a copy of y
 After setup, use an absolute path. Adapt the enclosing configuration key to your client. Restart the client after updating the server.
 
 ```json
-{"mcpServers":{"studio":{"command":"node","args":["C:/Tools/Insta360StudioMCP/src/server.mjs"]}}}
+{"mcpServers":{"studio":{"command":"node","args":["C:/Tools/InstaStudioMCPPro/src/server.mjs"]}}}
 ```
 
 Start with `studio_status`. For a read-only check, pass `file` to `studio_frame_audit`. It samples the picture, not every frame or the audio. Long 4K checks try CUDA first and fall back to CPU. Increase your client timeout for long jobs.
@@ -53,7 +55,7 @@ Start with `studio_status`. For a read-only check, pass `file` to `studio_frame_
 
 ## Troubleshooting and contributions
 
-Use a new folder for setup. If dependencies are already installed, run `npm run doctor` instead. For developers: `npm run check` and `npm test`. Report the Studio version, UI language, media type and a minimal reproduction in [Issues](https://github.com/CaptRauti/Insta360StudioMCP/issues). Remove personal paths and never attach private footage or logs by default.
+Use a new folder for setup. If dependencies are already installed, run `npm run doctor` instead. For developers: `npm run check` and `npm test`. Report the Studio version, UI language, media type and a minimal reproduction in [Issues](https://github.com/CaptRauti/InstaStudioMCPPro/issues). Remove personal paths and never attach private footage or logs by default.
 
 Independent MIT-licensed project. Not affiliated with or supported by Insta360. Built with Node.js, the Model Context Protocol SDK, FFmpeg and OpenCV.
 
