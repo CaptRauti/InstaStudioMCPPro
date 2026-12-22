@@ -1,0 +1,41 @@
+{
+  "name": "insta360-studio-mcp-pro",
+  "version": "2.0.0-beta.30",
+  "private": true,
+  "description": "MCP server for Insta360 Studio: .insproj JSON editing, gRPC thumbnail/export services, and deterministic GUI export on Windows",
+  "type": "module",
+  "bin": {
+    "insta360-studio-mcp-pro": "src/server.mjs"
+  },
+  "main": "src/server.mjs",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "check": "node --check src/assets.mjs && node --check src/auto-director.mjs && node --check src/auto-edit.mjs && node --check src/auto-movie.mjs && node --check src/creative.mjs && node --check src/editor.mjs && node --check src/exact-export.mjs && node --check src/safe-export.mjs && node --check src/safe-stage.mjs && node --check src/export-dialog.mjs && node --check src/export-model.mjs && node --check src/export-queue.mjs && node --check src/export-verify.mjs && node --check src/exporter.mjs && node --check src/filters.mjs && node --check src/frame-audit.mjs && node --check src/grpc-client.mjs && node --check src/highlights.mjs && node --check src/insprj-serialise.mjs && node --check src/insprj-write.mjs && node --check src/insprj.mjs && node --check src/keyframes.mjs && node --check src/logs.mjs && node --check src/media-errors.mjs && node --check src/mixed-cut.mjs && node --check src/montage.mjs && node --check src/motion-cut.mjs && node --check src/beat-edit.mjs && node --check src/movie-resources.mjs && node --check src/multicam.mjs && node --check src/native-crop.mjs && node --check src/native-draft.mjs && node --check src/native-feedback.mjs && node --check src/native-framing.mjs && node --check src/native-music.mjs && node --check src/native-speed.mjs && node --check src/ocr.mjs && node --check src/pipeline.mjs && node --check src/png.mjs && node --check src/portrait-draft.mjs && node --check src/portrait.mjs && node --check src/preflight.mjs && node --check src/prefs.mjs && node --check src/project.mjs && node --check src/render-jobs.mjs && node --check src/rhythm.mjs && node --check src/rough-cut.mjs && node --check src/safe-save.mjs && node --check src/server.mjs && node --check src/smart-edit.mjs && node --check src/sphere-cut.mjs && node --check src/story-shots.mjs && node --check src/studio-path.mjs && node --check src/studio-project.mjs && node --check src/thumbnail.mjs && node --check src/timeline-plan.mjs && node --check src/title-layers.mjs && node --check src/sticker-library.mjs && node --check src/tour-preview.mjs && node --check src/tour.mjs && node --check src/transitions.mjs && node --check src/travel.mjs && node --check src/ui.mjs && node --check src/cut-memory.mjs",
+    "test": "node --test tests/registry-readme.test.mjs tests/auto-edit.test.mjs tests/export-finalize.test.mjs tests/native-music.test.mjs tests/title-layers.test.mjs tests/safe-stage.test.mjs tests/studio-stop.test.mjs tests/cut-memory.test.mjs"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "insta360",
+    "insta360-studio",
+    "360-camera",
+    "video",
+    "grpc",
+    "windows"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "os": [
+    "win32"
+  ],
+  "dependencies": {
+    "@grpc/grpc-js": "^1.12.5",
+    "@grpc/proto-loader": "^0.7.13",
+    "@modelcontextprotocol/sdk": "^1.0.4",
+    "protobufjs": "^7.4.0",
+    "zod": "^3.23.8"
+  }
+}

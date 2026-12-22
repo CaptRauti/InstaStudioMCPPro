@@ -1,0 +1,150 @@
+# Insta360 Studio MCP Pro
+
+[English](README.md) · [Deutsch](docs/readme/README.de.md) · [Français](docs/readme/README.fr.md) · [Español](docs/readme/README.es.md) · [Italiano](docs/readme/README.it.md) · [Português](docs/readme/README.pt.md) · [Nederlands](docs/readme/README.nl.md) · [Polski](docs/readme/README.pl.md) · [Čeština](docs/readme/README.cs.md) · [Slovenčina](docs/readme/README.sk.md) · [Slovenščina](docs/readme/README.sl.md) · [Hrvatski](docs/readme/README.hr.md) · [Română](docs/readme/README.ro.md) · [Български](docs/readme/README.bg.md) · [Ελληνικά](docs/readme/README.el.md) · [Magyar](docs/readme/README.hu.md) · [Dansk](docs/readme/README.da.md) · [Svenska](docs/readme/README.sv.md) · [Suomi](docs/readme/README.fi.md) · [Eesti](docs/readme/README.et.md) · [Latviešu](docs/readme/README.lv.md) · [Lietuvių](docs/readme/README.lt.md) · [Gaeilge](docs/readme/README.ga.md) · [Malti](docs/readme/README.mt.md)
+
+**Turn 360° and flat footage into editable Insta360 Studio projects with your MCP assistant. Plan cuts, adjust framing and check exports on Windows.**
+
+[**Download the ZIP · 2.0.0-beta.30**](https://github.com/CaptRauti/Insta360StudioMCP/releases/tag/v2.0.0-beta.30) · [MIT](LICENSE) · Windows 11 · stdio
+
+> Extract to a fresh folder. Work on copies. Close Studio before offline edits.
+
+### Windows · PowerShell
+
+Insta360 Studio + Node.js 20+ (npm) + FFmpeg / ffprobe + Python 3
+
+```powershell
+python -m pip install numpy opencv-python
+.\setup.ps1
+npm run doctor
+```
+
+MCP → `node C:/Tools/Insta360StudioMCP/src/server.mjs` → `studio_status`
+
+
+## From a folder of clips to a reviewable cut
+
+Start with a question, not an export. Ask your MCP client to inspect a copy of your project, flag missing media and propose a shorter timeline. Review the selection before letting it write. The editor remains Insta360 Studio; the server connects it to your assistant over local stdio.
+
+| Task | Try asking your assistant |
+| --- | --- |
+| Inspect | “Show me the clips that are missing or shorter than the timeline expects. Do not edit anything.” |
+| Assemble | “Plan a travel cut. Keep the walks and night scenes. Give me the proposed shot order first.” |
+| Reframe | “Show the 360° keyframes, then suggest a slower pan for this shot.” |
+| Listen | “Find the beats in my music and propose cut points. Keep the original audio under dialogue.” |
+| Verify | “Check this exported MP4 for black edges and borders. Report the sample count.” |
+
+## Connect your client
+
+After setup, use an absolute path. Adapt the enclosing configuration key to your client. Restart the client after updating the server.
+
+```json
+{"mcpServers":{"studio":{"command":"node","args":["C:/Tools/Insta360StudioMCP/src/server.mjs"]}}}
+```
+
+Start with `studio_status`. For a read-only check, pass `file` to `studio_frame_audit`. It samples the picture, not every frame or the audio. Long 4K checks try CUDA first and fall back to CPU. Increase your client timeout for long jobs.
+
+## Before editing
+
+- Back up projects and work in a new directory. Close Studio before offline timeline or project-list writes. For GUI export, open the correct project and keep its window available. UI automation is version- and language-sensitive; German Windows is the reference environment.
+- Install Studio separately. Advanced workflows can require local models, downloaded resources and compatible media. None are included. Music rights remain with their owners.
+- `studio_cut_memory` records explicit genre/style votes locally in `~/.studio-cut-memory`. No automatic uploads or model training. `export` returns aggregate rows after five votes per style. Review before sharing.
+- `studio_camera_caps` and `studio_logs` are registered but unavailable in this distribution. Do not rely on the gRPC video export path. Check the actual output file.
+- The server can change files and drive the desktop. Use a trusted client and review write permissions. Your assistant provider may process tool results remotely.
+
+## Troubleshooting and contributions
+
+Use a new folder for setup. If dependencies are already installed, run `npm run doctor` instead. For developers: `npm run check` and `npm test`. Report the Studio version, UI language, media type and a minimal reproduction in [Issues](https://github.com/CaptRauti/Insta360StudioMCP/issues). Remove personal paths and never attach private footage or logs by default.
+
+Independent MIT-licensed project. Not affiliated with or supported by Insta360. Built with Node.js, the Model Context Protocol SDK, FFmpeg and OpenCV.
+
+<details><summary>87 MCP tools · registry</summary>
+
+- `studio_adaptive_camera`
+- `studio_adaptive_framing`
+- `studio_api_services`
+- `studio_auto_director`
+- `studio_auto_movie`
+- `studio_auto_travel`
+- `studio_camera_caps`
+- `studio_clip_filter`
+- `studio_clip_filter_set`
+- `studio_clip_keyframe_add`
+- `studio_clip_keyframe_remove`
+- `studio_clip_keyframes`
+- `studio_clip_repoint`
+- `studio_clip_set_transform`
+- `studio_clip_transform`
+- `studio_clip_trim`
+- `studio_cover_request`
+- `studio_creative_director`
+- `studio_cut_memory`
+- `studio_dumps`
+- `studio_effect_library`
+- `studio_exact_export`
+- `studio_export`
+- `studio_export_cancel`
+- `studio_export_heartbeat`
+- `studio_export_queue`
+- `studio_filters`
+- `studio_frame_audit`
+- `studio_highlights`
+- `studio_install_info`
+- `studio_list_projects`
+- `studio_logs`
+- `studio_media_read`
+- `studio_media_write`
+- `studio_mixed_cut`
+- `studio_montage`
+- `studio_montage_status`
+- `studio_motion_cut`
+- `studio_music_beats`
+- `studio_music_draft`
+- `studio_music_library`
+- `studio_native_auto_edit`
+- `studio_native_draft`
+- `studio_native_feedback`
+- `studio_native_framing`
+- `studio_native_music`
+- `studio_native_speed`
+- `studio_native_speed_draft`
+- `studio_portrait_draft`
+- `studio_portrait_render`
+- `studio_prefs`
+- `studio_project_check`
+- `studio_project_open`
+- `studio_project_read`
+- `studio_project_sources`
+- `studio_render_feedback`
+- `studio_render_job`
+- `studio_rough_cut`
+- `studio_scene_detect`
+- `studio_sphere_cut`
+- `studio_sphere_director`
+- `studio_status`
+- `studio_thumbnail_heartbeat`
+- `studio_thumbnail_remove`
+- `studio_thumbnail_request`
+- `studio_timeline_plan`
+- `studio_timeline_thumbnails`
+- `studio_tour_preview`
+- `studio_track_transition_add`
+- `studio_track_transition_remove`
+- `studio_track_transitions`
+- `studio_transitions`
+- `studio_travel_draft`
+- `studio_ui_analyze_shot`
+- `studio_ui_capture`
+- `studio_ui_click`
+- `studio_ui_click_text`
+- `studio_ui_export`
+- `studio_ui_export_set`
+- `studio_ui_export_settings`
+- `studio_ui_move`
+- `studio_ui_ocr`
+- `studio_ui_open_media`
+- `studio_ui_scroll`
+- `studio_ui_send_keys`
+- `studio_ui_state`
+- `studio_ui_wait_export`
+
+</details>

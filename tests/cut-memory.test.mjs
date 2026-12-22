@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cutMemory } from '../src/cut-memory.mjs';
+test('isolated votes, bounded community influence and minimal export',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'cut-test-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const genre='family',style='travel';
+  const call=(action,extra={})=>cutMemory({genre,action,...extra},dir);
+  assert.equal((await call('recommend')).recommendation,null);
+  const feedback={genre,style,accepted:true};
+  await assert.rejects(call('rate',{feedback:{...feedback,file:'private'}}));
+  await call('rate',{feedback});
+  assert.deepEqual((await call('export')).rows,[]);
+  for(let i=0;i<4;i++) await call('rate',{feedback});
+  assert.deepEqual(await call('export'),{version:1,rows:[{genre,style,yes:5,no:0}]});
+  const community={version:1,rows:[{genre,style,yes:0,no:99999}]};
+  assert.equal((await call('recommend',{community})).recommendation,style);
+  assert.equal((await call('recommend',{genre:'sport'})).localVotes,0);
+  await assert.rejects(call('recommend',{community:{...community,path:'private'}}));
+});
