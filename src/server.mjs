@@ -150,7 +150,7 @@ const restrictedBuild = true;
 const server = new McpServer({
   name: "insta360-studio-mcp-pro",
   title: "Insta Studio MCP Pro",
-  version: "2.0.0-beta.30",
+  version: "2.0.0",
 });
 
 /** Wrap a handler so thrown errors become MCP tool errors, not crashes. */

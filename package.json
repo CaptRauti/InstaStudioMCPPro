@@ -1,6 +1,6 @@
 {
   "name": "insta360-studio-mcp-pro",
-  "version": "2.0.0-beta.30",
+  "version": "2.0.0",
   "private": true,
   "description": "Insta Studio MCP Pro: independent MCP server for Insta360 Studio on Windows. Not affiliated with or supported by Insta360.",
   "type": "module",
