@@ -8,6 +8,8 @@
 
 [MIT](LICENSE) · Windows 11 · stdio
 
+**Mac developers:** [Fork the macOS blueprint](macos/README.md). Help test the read-only MCP prototype on a Mac. This is a developer preview, not a supported macOS release.
+
 > Extract to a fresh folder. Work on copies. Close Studio before offline edits.
 
 ### Windows · PowerShell

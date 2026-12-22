@@ -1,0 +1,9 @@
+{
+  "name": "insta-studio-mcp-macos-blueprint",
+  "version": "0.1.0-alpha.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test blueprint.test.mjs", "probe": "node probe.mjs" },
+  "dependencies": { "@modelcontextprotocol/sdk": "1.32.2", "zod": "3.25.76" }
+}

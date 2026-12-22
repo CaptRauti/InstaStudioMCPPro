@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**Für Mac-Entwickler:** [macOS-Blueprint und Testanleitung](../../macos/README.md). Beiträge und Forks sind willkommen. Der Prototyp liest nur Daten und ist noch kein macOS-Release.
+
 > In einen neuen Ordner entpacken. Nur Kopien bearbeiten. Studio vor direkten Projektänderungen schließen.
 
 ### Windows · PowerShell
