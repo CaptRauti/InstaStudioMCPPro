@@ -8,7 +8,7 @@
 
 [MIT](LICENSE) · Windows 11 · stdio
 
-**Maintenance mode from 2.2.0:** fixes and compatibility updates remain in scope. New editor development moves to OpenSphere Studio. This repository stays open for issue reports.
+Please use GitHub Issues for bug reports and feature requests.
 
 **2.2.0 · Creative Control** — 92 tools, 100 local tests passed with optional fixtures enabled. [See the three new tools and their limits](#220--creative-control). Detection is advisory: a synthetic test pattern triggered face alerts in 9 of 120 frames. Never use detection alone to approve publication.
 
