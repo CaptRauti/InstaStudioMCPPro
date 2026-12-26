@@ -10,6 +10,9 @@
 // repoint, re-aim, export, thumbnail — is reachable without the Qt canvas.
 
 import { highlights } from "./highlights.mjs";
+import { privacy, privacySchema } from './privacy.mjs';
+import { dialogue, dialogueSchema } from './dialogue.mjs';
+import { directorMode, modeSchema } from './director-mode.mjs';
 import { preflight, preflightSchema, verifyOutput, verifySchema } from './reliability.mjs';
 import { tourPlan } from "./tour.mjs";
 import { analyzeRhythm } from "./rhythm.mjs";
@@ -143,7 +146,7 @@ const projectSearchRoot = () => process.env.INSTA360_PROJECT_ROOT || studioDataR
 const server = new McpServer({
   name: "insta360-studio-mcp-pro",
   title: "Insta Studio MCP Pro",
-  version: "2.1.0",
+  version: "2.2.0",
 });
 
 /** Wrap a handler so thrown errors become MCP tool errors, not crashes. */
@@ -167,6 +170,19 @@ function tool(name, config, handler) {
 // ---------------------------------------------------------------------------
 // Diagnostics
 // ---------------------------------------------------------------------------
+
+tool('studio_privacy', {
+  description: 'Detect or pixelate people and faces locally with Python/OpenCV. Output is silent. Detections can miss people; never treat as clearance.',
+  inputSchema: privacySchema,
+}, privacy);
+tool('studio_dialogue', {
+  description: 'Estimate speech intervals, bind music and evidence hashes or mix a ducked WAV retaining source speech. Only confirm rights on explicit user approval.',
+  inputSchema: dialogueSchema,
+}, dialogue);
+tool('studio_director_mode', {
+  description: 'Plan or render reviewed flat footage with alternate cuts and quality checks. Use clear only after human review. Mute camera audio. Require explicit soundtrack permission.',
+  inputSchema: modeSchema,
+}, directorMode);
 
 tool('studio_preflight', {
   description: 'Read-only local dependency and movie resource checks. ok covers base dependencies. movieDefaults covers unique candidates and model loading, not a render.',
