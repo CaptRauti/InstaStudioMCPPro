@@ -10,7 +10,7 @@
 
 Please use GitHub Issues for bug reports and feature requests.
 
-**2.2.0 · Creative Control** — 92 tools, 100 local tests passed with optional fixtures enabled. [See the three new tools and their limits](#220--creative-control). Detection is advisory: a synthetic test pattern triggered face alerts in 9 of 120 frames. Never use detection alone to approve publication.
+**2.3.0 · I-Log developer preview (Windows)** — [LUT workflow and limits](#i-log-workflow). Tested with synthetic footage and locally installed Luna and X6 cubes, not validated against confirmed I-Log camera originals. [Creative Control](#220--creative-control) detection remains advisory: a synthetic test pattern triggered face alerts in 9 of 120 frames. Never use detection alone to approve publication.
 
 **2.1.0 · Easy Setup & Reliability** — A native Windows export produced 27,001 frames at 3840 × 2160 with H.264 and AAC (900.03 seconds). Studio may temporarily stop responding while loading. Allow up to four minutes for library detection and configure a longer client timeout. A timeout does not establish a crash.
 
@@ -67,6 +67,16 @@ Use a new folder for setup. If dependencies are already installed, run `npm run 
 
 Independent MIT-licensed project. Not affiliated with or supported by Insta360. Built with Node.js, the Model Context Protocol SDK, FFmpeg and OpenCV.
 
+## I-Log workflow
+
+Use absolute local paths and FFmpeg with lut3d and 10-bit libx265. No LUTs are redistributed. This is offline processing, not a Studio AI switch. Use flat MP4/MOV only. For X6 INSV, first stitch and reframe without tone mapping or applying a LUT. If you cannot confirm that the result is still I-Log, stop.
+
+1. `studio_ilog_detect` reads ordinary metadata from `file`, not proprietary camera flags. `studio_lut_list` scans Studio or a supplied `directory`. Auto needs explicit I-Log and model tags. Unknown is not Standard. Neither 10-bit nor BT.709 establishes the profile.
+2. `studio_lut_preview` takes `file`, a new PNG `output` and `at` in seconds. Original left, processed right. For known I-Log use `mode: manual` with `camera: Luna` or `X6`. `mode: custom` accepts a trusted local `cube` targeting Rec.709. `matrix` overrides YUV decoding (`bt709` default unless tagged bt2020nc, or `bt2020`); this is not a gamut conversion.
+3. `studio_lut_apply` uses the same controls without `at`. Choose a new MP4 `output` on a hard-link capable volume. HEVC 10-bit, first audio track as AAC if present. Bypass returns the source. `studio_lut_batch` processes up to 50 `jobs` sequentially; inspect each result. A comment blocks repeat conversion of our own outputs, not files graded elsewhere or stripped of metadata.
+4. `studio_color_audit` samples one frame for RGB averages and near-clipping. `studio_color_match` uses a similar SDR `reference` scene and `referenceAt` for a bounded midtone adjustment to a new MP4. This is not calibration. Review visually.
+5. Feed reviewed converted files into `studio_director_mode` before scoring. If any selected clip carries our conversion marker, the entire cut skips automatic balancing. Director exports retain their own codec settings. Conversion outputs contain the full clip and may include private audio.
+
 ## 2.2.0 · Creative Control
 
 These independent tools work on local flat media, not Studio timelines. Use absolute paths and fresh output names. Inspect every result before sharing.
@@ -77,7 +87,7 @@ These independent tools work on local flat media, not Studio timelines. Use abso
 
 Audio and Director require FFmpeg/ffprobe. For full tests use an FFmpeg build with flite, Python with OpenCV and Matplotlib, and set `DIRECTOR_FIXTURE` to a ten-second moving MP4 with sound.
 
-<details><summary>92 MCP tools · registry</summary>
+<details><summary>99 MCP tools · registry</summary>
 
 - `studio_director_mode`
 - `studio_dialogue`
