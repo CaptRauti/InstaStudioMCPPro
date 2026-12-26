@@ -22,7 +22,7 @@ export async function discoverMovie({root=process.env.INSTA360_TEMPLATE_ROOT||pr
     const file=join(dir,entry.name);
     try {
       if(!await regular(file,16*1024*1024)) { result.unreadable++; continue; }
-      const p=JSON.parse(await readFile(file,'utf8'));
+      const p=JSON.parse((await readFile(file,'utf8')).replace(/^\uFEFF/,''));
       if(p.fps!==30 || p.isPanoramic || p.multiViewUsed || !Array.isArray(p.tracks)) continue;
       const clips=p.tracks.find(t=>t.type===0)?.clips??[];
       const usable=c=>local(c.url) && !c.has_set_play_rate_manually && !c.deep_track?.deep_track_list?.length;
@@ -37,7 +37,7 @@ export async function discoverMovie({root=process.env.INSTA360_TEMPLATE_ROOT||pr
   const files=(await list(models)).filter(e=>e.isFile()).map(e=>e.name);
   for(const name of files.filter(s=>/\.prototxt$/i.test(s))) {
     const pair=files.find(s=>s.toLowerCase()===name.slice(0,-extname(name).length).toLowerCase()+'.caffemodel');
-    if(pair) result.models.push({network:join(models,name),weights:join(models,pair)});
+    if(pair && await regular(join(models,name)) && await regular(join(models,pair))) result.models.push({network:join(models,name),weights:join(models,pair)});
   }
   return result;
 }

@@ -498,7 +498,7 @@ function listVideos(dir) {
         } catch {
           /* file vanished mid-scan */
         }
-        return { file: p, name: f, size, mtime };
+        return { file: p, name: f, size, mtime, stamp: mtime };
       });
   } catch {
     return [];
@@ -568,7 +568,7 @@ export async function runExport({
   const watchDir = dialogDir ?? outDir ?? DEFAULT_OUT_DIR;
   const asked = outDir ?? null;
   const mismatch = asked !== null && normal(asked) !== normal(watchDir);
-  const before = new Map(listVideos(watchDir).map((v) => [v.name, v.size]));
+  const before = new Map(listVideos(watchDir).map(v => [v.name, v]));
   log.push({
     step: "outdir",
     dir: watchDir,
@@ -624,6 +624,8 @@ export async function runExport({
     };
   }
 
+  if (verify && !promised) return { ok:false, clicked:false, code:'SETTINGS_UNCONFIRMED',
+    error:'Cannot read the export settings. Check the dialog language and visibility before retrying.', log };
   const crashCheck = verify ? monitorExporter() : null;
   const btn = confirmedExportButton(uiState({ title }));
   if (plan && (!dialogDir || mismatch || !promised || normal(parseDialogDir(promised.Pfad)) !== normal(dialogDir)))
@@ -673,12 +675,23 @@ export async function waitForExportResult({ watchDir, before, dialogDir, asked, 
   let stable = 0;
   while (Date.now() < deadline) {
     await sleep(pollMs);
-    const fresh = observe ? observe() : listVideos(watchDir).filter((v) => {
+    if (crashCheck && Date.now() >= nextCheck) {
+      nextCheck = Date.now() + 10000;
+      let crash;
+      try { crash = crashCheck(); } catch { crashCheck = null; }
+      if (crash) return { ok:false, stage:'full', file:candidate?.file, size:candidate?.size, log,
+        code:'EXPORTER_CRASH', crash, verify:{ok:false}, outDir:watchDir,
+        error:`Studio exporter crashed in ${crash.module}; any partial output was retained` };
+    }
+    const changed = v => {
       const prev = before.get(v.name);
-      return prev === undefined || v.size !== prev;
-    });
+      if (typeof prev === 'number') return prev !== v.size;
+      return !prev || prev.size !== v.size || prev.stamp !== v.stamp;
+    };
+    const fresh = observe ? observe() : listVideos(watchDir).filter(changed);
+    if (candidate && !fresh.length) return { ok:false, code:'OUTPUT_DISAPPEARED', error:'Export disappeared during monitoring', log };
     if (fresh.length > 1 || (candidate && fresh.length && candidate.file !== fresh[0].file)) {
-      return { ok: false, error: "Ambiguous export output", log };
+      return { ok: false, code:'AMBIGUOUS_OUTPUT', error: "Ambiguous export output", log };
     }
     if (fresh.length) {
       const newest = fresh.sort((a, b) => b.mtime - a.mtime)[0];
@@ -691,14 +704,7 @@ export async function waitForExportResult({ watchDir, before, dialogDir, asked, 
           const media = verify ? (await import("./export-verify.mjs")).probeMedia(newest.file, { retries: 0 }) : null;
           if (verify && !media) {
             if (stable === stableFor) log.push({ step: "waiting-for-container", size: newest.size });
-            if (crashCheck && Date.now()>=nextCheck) {
-              nextCheck=Date.now()+10000;
-              let crash;
-              try { crash=crashCheck(); } catch { crashCheck=null; }
-              if(crash) return {ok:false,stage:'full',file:newest.file,size:newest.size,log,
-                code:'EXPORTER_CRASH',crash,verify:{ok:false},outDir:watchDir,
-                error:`Studio exporter crashed in ${crash.module}; incomplete output retained`};
-            }
+
             continue;
           }
           log.push({ step: "done", file: newest.file, size: newest.size });
@@ -725,8 +731,16 @@ export async function waitForExportResult({ watchDir, before, dialogDir, asked, 
             } catch (error) {
               reply.coverage = { ok: false, status: "unknown", error: error.message };
             }
-            reply.ok = reply.verify.ok === true && reply.coverage.ok;
-            if (!reply.ok) reply.error = "Export verification failed or incomplete";
+            reply.ok = reply.verify.ok === true && reply.coverage.ok === true;
+            if (!reply.ok) {
+              reply.code = reply.verify.ok === null ? 'SETTINGS_UNCONFIRMED' : reply.verify.ok === false ? 'SETTINGS_MISMATCH' : 'COVERAGE_FAILED';
+              reply.error = "Export verification failed or incomplete";
+            }
+            if (!observe) {
+              const now = listVideos(watchDir).filter(changed);
+              if (now.length !== 1 || now[0].file !== newest.file || now[0].size !== newest.size || now[0].stamp !== newest.stamp)
+                return { ...reply, ok:false, code:'OUTPUT_CHANGED', error:'Output changed during verification. Check the file again.' };
+            }
             log.push({ step: "verify", ok: reply.verify.ok, checks: reply.verify.checks });
           }
           return plan ? finalizeVerified(reply, plan, candidate, observe) : reply;
@@ -748,16 +762,9 @@ export async function waitForExportResult({ watchDir, before, dialogDir, asked, 
       error:'Export timeout: container unreadable by ffprobe. Check Studio export history before retrying.',
       code:'EXPORT_UNREADABLE',verify:{ok:false},outDir:watchDir};
   }
-  throw new Error(
-    `export did not produce a file of at least ${minBytes} bytes in ${watchDir} ` +
-      `within ${Math.round(timeoutMs / 1000)}s` +
-      (candidate ? ` (last seen: ${candidate.file} @ ${candidate.size} bytes)` : "") +
-      ". Wenn der Export nur langsam ist und nicht hängt (Handbuch: troubleshooting/file-export-issue/export-slow):" +
-      " Export ist GPU-gebunden. Hebel, in dieser Reihenfolge: [codec] hardware_encoding_export" +
-      " (und hardware_encoding_h265_export für H.265) in startup.ini — also Einstellungen ▸ Codec," +
-      " Hardware-Encoder an; niedrigere Bitrate oder Auflösung; timeoutMs höher setzen statt abzubrechen." +
-      " Anonymisierte Fehlermeldungen lassen sich mit studio_logs action=explain und text einordnen.",
-  );
+  return { ok:false, stage:'full', file:candidate?.file, size:candidate?.size, outDir:watchDir, log,
+    code: !candidate ? 'NO_OUTPUT' : candidate.size < minBytes ? 'OUTPUT_TOO_SMALL' : 'OUTPUT_UNSTABLE',
+    error:'No complete export before timeout. Check the Studio queue and destination before retrying; do not start a duplicate job.' };
 }
 
 export function confirmedExportButton({ dialogOpen, dialogExport }) {

@@ -10,6 +10,7 @@
 // repoint, re-aim, export, thumbnail — is reachable without the Qt canvas.
 
 import { highlights } from "./highlights.mjs";
+import { preflight, preflightSchema, verifyOutput, verifySchema } from './reliability.mjs';
 import { tourPlan } from "./tour.mjs";
 import { analyzeRhythm } from "./rhythm.mjs";
 import { tourPreview, previewSchema } from "./tour-preview.mjs";
@@ -142,7 +143,7 @@ const projectSearchRoot = () => process.env.INSTA360_PROJECT_ROOT || studioDataR
 const server = new McpServer({
   name: "insta360-studio-mcp-pro",
   title: "Insta Studio MCP Pro",
-  version: "2.0.0",
+  version: "2.1.0",
 });
 
 /** Wrap a handler so thrown errors become MCP tool errors, not crashes. */
@@ -166,6 +167,16 @@ function tool(name, config, handler) {
 // ---------------------------------------------------------------------------
 // Diagnostics
 // ---------------------------------------------------------------------------
+
+tool('studio_preflight', {
+  description: 'Read-only local dependency and movie resource checks. ok covers base dependencies. movieDefaults covers unique candidates and model loading, not a render.',
+  inputSchema: preflightSchema,
+}, preflight);
+
+tool('studio_verify_export', {
+  description: 'Check an existing trusted local video. Decode first video and optional first audio by default. Supply expected width, height, fps, duration (seconds), frames or requireAudio. decode=false checks metadata only unless frames is set.',
+  inputSchema: verifySchema,
+}, verifyOutput);
 
 tool(
   "studio_status",
@@ -1058,9 +1069,7 @@ tool(
       "Start an export through Studio's Exporter2 gRPC service. Builds the verified ExportParams tree " +
       "(exportHeader + localExtraParams{exportType, videoExportParam[], imageExportParam{sourceGroup}}) " +
       "and returns the decoded ExportReply (state, errCode, message, logPath). Studio must be running. " +
-      "Photo/image types name their source directly and work with nothing loaded. VIDEO and VIDEO_CLIP " +
-      "always fail with EXPORTER_START_FAILURE — the exporter resolves footage from internal project state " +
-      "that neither the UI nor an .insproj fills; use studio_ui_export for video.",
+      "VIDEO and VIDEO_CLIP are blocked before submission. Use studio_ui_export for video; other replies are not proof of output.",
     inputSchema: {
       sources: z.array(z.string()).describe("Absolute source file paths to export"),
       savePath: z.string().describe("Destination directory — the exporter writes the file inside it"),
@@ -1079,7 +1088,7 @@ tool(
             "22=DNG_MERGED_GROUP, 23=DNG_MERGED_GROUP_DNG, 24=SOURCE_CLIP, 25=PANO_PIC_ANIMATION, " +
             "26=PANO_PIC_ANIMATION_PRESET, 27=STAR_TRAIL_VIDEO, 28=STAR_TRAIL_PHOTO, " +
             "29=VIDEO_TO_JPEG_SEQUENCE, 30=PROJECT_COVER_PHOTO, 31=PANO_VIDEO. " +
-            "Types 0-8 and 11 accept a source named here; 9 and 10 need the project loaded",
+            "Types 9 and 10 are blocked; use studio_ui_export for video",
         ),
       stitchType: z.number().int().optional().describe("StitchType: 0=TEMPLATE, 1=DYNAMIC, 2=OPTICAL, 3=AI"),
       stabType: z.number().int().optional().describe("StabilizationType: 0=NONE, 1=FLOWSTATE, 2=FPV"),
@@ -1116,6 +1125,10 @@ tool(
     height,
     timeoutMs = 240000,
   }) => {
+    if ([EXPORT_TYPE.VIDEO, EXPORT_TYPE.VIDEO_CLIP].includes(exportType)) {
+      return { ok: false, started: false, code: 'VIDEO_REQUIRES_UI',
+        error: 'Video via gRPC is not reliable. Confirm the editor project, then use studio_ui_export with verify:true. Nothing was started.' };
+    }
     const port = requireExporterPort();
     const missing = sources.filter((s) => !existsSync(s));
     if (missing.length) {
@@ -1586,7 +1599,7 @@ tool(
         .boolean()
         .optional()
         .describe(
-          "When true, also require sampled full-frame coverage (FFmpeg) and compare the file with the dialog: frame " +
+          "Enabled by default. Require sampled full-frame coverage (FFmpeg) and compare the file with the dialog: frame " +
             "rate, pixel size, codec, ProRes tag, container. The reply's `verify.checks` lists what matched and " +
             "`verify.unverifiable` what the dialog does not promise in comparable form (a preset framerate, " +
             "Benutzerdefiniert). Readback alone is not evidence — measured: a row reading `25.00` next to a file " +
@@ -1600,7 +1613,7 @@ tool(
       title: z.string().optional(),
     },
   },
-  async ({ outDir, stage = "full", settings = null, verify = false, finalize, timeoutMs = 900000, pollMs = 2000, title }) =>
+  async ({ outDir, stage = "full", settings = null, verify = true, finalize, timeoutMs = 900000, pollMs = 2000, title }) =>
     runExport({ title: title ?? "Insta360 Studio", outDir, stage, settings, verify, finalize, timeoutMs, pollMs }),
 );
 

@@ -1,6 +1,28 @@
-# Read-only diagnostics on main
+# Insta Studio MCP Pro 2.1 · Setup and export checks
 
-These tools replace the unavailable placeholders in the Windows development build. They are **not included in v2.0.0**. Use a fresh checkout for development. Restart the MCP client after changing server code or environment.
+Use a new folder for updates. Keep your previous version until the new client connection has been tested. Restart your MCP client after changing the command path or environment.
+
+## Check the environment first
+
+Call `studio_preflight` with `{}`. `ok` covers Windows, Node, Studio detection, FFmpeg, ffprobe and Python with OpenCV and NumPy. The separate `movieDefaults` flag requires unique template candidates, no unreadable projects and a loadable model pair. Neither flag is proof of a successful render. The scan reads local project files and reports counts, not private paths. Only use trusted models. Set `templateRoot` and `modelDir` to absolute local folders to narrow discovery. No candidate is chosen when several match.
+
+## Video export
+
+The gRPC video types 9 and 10 (including the default) return `VIDEO_REQUIRES_UI` without starting a job. No silent GUI fallback. Confirm the right editor project first. Use a fresh output folder, inspect `studio_ui_export` with `stage: dialog` before a real run, and close the preview dialog before starting a separate full run. Full UI exports now verify settings and sample frame coverage by default. `verify:false` opts out and only checks file stability. If the dialog cannot be read, check language and visibility. Do not retry a timeout until you have checked the queue. Failed pipeline exports leave Studio open for inspection.
+
+Call `studio_verify_export` separately for a trusted completed file. Example: `{"file":"C:/Exports/film.mp4","width":1920,"height":1080,"fps":30,"duration":60,"frames":1800,"requireAudio":true}`. Supply your actual expectations: duration tolerance is one frame and fps tolerance is 0.02. Decode checks the first non-cover video and first audio stream if present. `decodedFrames` counts decoded frames; `media.frames` is an estimate. `decode:false` is metadata-only unless frames are requested. Default decode timeout is 15 minutes; increase `timeoutMs` and the client timeout for long films. A successful decode alone cannot establish intended length, audio sync, perceived quality or source identity. Color transfer and Dolby Vision configuration are stream metadata only, not a certification of HDR rendering.
+
+| Result | Next step |
+| --- | --- |
+| NO_OUTPUT / OUTPUT_TOO_SMALL / OUTPUT_UNSTABLE | Inspect the actual folder, queue and available disk space. |
+| EXPORTER_CRASH / EXPORT_UNREADABLE | Keep the partial file. Check Studio history and ffprobe before retrying. |
+| SETTINGS_MISMATCH / COVERAGE_FAILED | Compare actual settings and inspect sampled frames. |
+| OUTPUT_CHANGED / AMBIGUOUS_OUTPUT / OUTPUT_DISAPPEARED | Stop competing writes and use an isolated destination. |
+| OUTPUT_MISMATCH / DECODE_FAILED | Review failed expectations or damaged media. No file is replaced. |
+
+## Public diagnostics
+
+The following tools replace the unavailable placeholders in v2.0.0.
 
 ## Camera and stream information
 

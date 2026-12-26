@@ -24,18 +24,21 @@ try {
   check('Studio',exe && statSync(exe,{throwIfNoEntry:false})?.isFile(),resolveStudio().source);
   console.log('INFO diagnostics: log metadata and redacted excerpts; camera FOV validation needs an operator profile');
   const {discoverMovie}=await import('../src/movie-resources.mjs');
+  const {resourceReport}=await import('../src/reliability.mjs');
   const root=process.env.INSTA360_TEMPLATE_ROOT||projectsRoot();
-  check('Project directory',statSync(root,{throwIfNoEntry:false})?.isDirectory(),'Studio or configured directory');
+  const strict = process.argv.includes('--movie');
+  const directory = statSync(root,{throwIfNoEntry:false})?.isDirectory();
+  if (strict) check('Project directory',directory,'Studio or configured directory');
+  else if (!directory) console.log('INFO No project directory yet. Create a Studio project or set INSTA360_TEMPLATE_ROOT.');
   const resources=await discoverMovie({root});
-  for(const key of ['template','flatTemplate','musicProject','models']) {
-    const n=resources[key].length;
-    console.log(`INFO ${key}: ${n} candidates${n===1?'':' (specify explicitly)'}`);
+  for(const {role:key, count, status, next} of resourceReport(resources)) {
+    console.log(`INFO ${key}: ${count} (${status}) ${next ?? ''}`);
     if(process.argv.includes('--paths')) console.log(resources[key]);
   }
   console.log('INFO unreadable projects:',resources.unreadable);
-  if(resources.models.length===1){
+  if(strict && resources.models.length===1){
     const {network,weights}=resources.models[0];
     run('python',['-c','import cv2,sys; net=cv2.dnn.readNetFromCaffe(*sys.argv[1:]); assert not net.empty(); print("Caffe model loaded")',network,weights]);
   }
-  if(process.argv.includes('--movie')) check('Automatic movie defaults', ['template','flatTemplate','musicProject','models'].every(k=>resources[k].length===1),'requires one candidate per role');
+  if(strict) check('Automatic movie defaults', !resources.unreadable && resourceReport(resources).every(r=>r.count===1),'requires one candidate per role and no unreadable projects');
 } catch(e) {check('Dependencies and resources',false,e.message);}

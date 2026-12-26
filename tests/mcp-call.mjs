@@ -52,7 +52,7 @@ function call(method, params) {
   return new Promise((resolve, reject) => {
     const render = method === 'tools/call' && (name === 'studio_ui_export' || name === 'studio_frame_audit' ||
       (name === 'studio_native_auto_edit' && ['finish','safeExport'].includes(args.action)));
-    const timer = setTimeout(() => reject(new Error(`${method} timed out`)), render ? 3600000 : 180000);
+    const timer = setTimeout(() => reject(new Error(`${method} timed out`)), render ? 3600000 : 480000);
     pending.set(id, { resolve: (m) => { clearTimeout(timer); resolve(m); } });
     child.stdin.write(payload);
   });
