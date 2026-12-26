@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**[AI agent setup · English / Deutsch](../INSTALL.md)**
+
 > Rozbaľte do nového priečinka. Pracujte s kópiami a pred úpravou súborov projektu zatvorte Studio.
 
 ### Windows · PowerShell

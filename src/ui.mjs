@@ -756,7 +756,7 @@ export async function waitForExportResult({ watchDir, before, dialogDir, asked, 
       " Export ist GPU-gebunden. Hebel, in dieser Reihenfolge: [codec] hardware_encoding_export" +
       " (und hardware_encoding_h265_export für H.265) in startup.ini — also Einstellungen ▸ Codec," +
       " Hardware-Encoder an; niedrigere Bitrate oder Auflösung; timeoutMs höher setzen statt abzubrechen." +
-      " Welcher Decoder in der Sitzung lief, sagt studio_logs action=explain (decodePath).",
+      " Anonymisierte Fehlermeldungen lassen sich mit studio_logs action=explain und text einordnen.",
   );
 }
 

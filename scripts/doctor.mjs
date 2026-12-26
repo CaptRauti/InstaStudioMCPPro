@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { statSync, readFileSync } from 'node:fs';
+import { statSync } from 'node:fs';
 
 import { fileURLToPath } from 'node:url';
 const base=fileURLToPath(new URL('../',import.meta.url));
@@ -22,8 +22,7 @@ try {
   const {studioExe,resolveStudio}=await import('../src/studio-path.mjs');
   const exe=studioExe();
   check('Studio',exe && statSync(exe,{throwIfNoEntry:false})?.isFile(),resolveStudio().source);
-  if(readFileSync(new URL('../src/server.mjs',import.meta.url),'utf8').includes('const restrictedBuild = true;'))
-    console.log('LIMIT public package: studio_camera_caps and studio_logs unavailable');
+  console.log('INFO diagnostics: log metadata and redacted excerpts; camera FOV validation needs an operator profile');
   const {discoverMovie}=await import('../src/movie-resources.mjs');
   const root=process.env.INSTA360_TEMPLATE_ROOT||projectsRoot();
   check('Project directory',statSync(root,{throwIfNoEntry:false})?.isDirectory(),'Studio or configured directory');

@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**[AI agent setup · English / Deutsch](../INSTALL.md)**
+
 > Oħroġ il-fajls f’folder ġdid. Uża kopji u agħlaq Studio qabel ma tbiddel il-fajls tal-proġett.
 
 ### Windows · PowerShell

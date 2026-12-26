@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**[AI agent setup · English / Deutsch](../INSTALL.md)**
+
 > Csomagolja ki új mappába. Másolatokon dolgozzon, és a projektfájlok módosítása előtt zárja be a Studiót.
 
 ### Windows · PowerShell

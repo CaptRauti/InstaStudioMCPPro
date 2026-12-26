@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**[AI agent setup · English / Deutsch](../INSTALL.md)**
+
 > Díphacáil i bhfillteán nua. Úsáid cóipeanna agus dún Studio sula n-athraíonn tú comhaid tionscadail.
 
 ### Windows · PowerShell

@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**[AI agent setup · English / Deutsch](../INSTALL.md)**
+
 > Разархивирайте в нова папка. Работете с копия и затворете Studio преди промяна на проектните файлове.
 
 ### Windows · PowerShell

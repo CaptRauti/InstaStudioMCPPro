@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**[AI agent setup · English / Deutsch](../INSTALL.md)**
+
 > Atarhivējiet jaunā mapē. Izmantojiet kopijas un aizveriet Studio pirms projekta failu rediģēšanas.
 
 ### Windows · PowerShell

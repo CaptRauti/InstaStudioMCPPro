@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**[AI agent setup · English / Deutsch](../INSTALL.md)**
+
 > Décompressez dans un nouveau dossier. Travaillez sur des copies et fermez Studio avant toute modification hors ligne.
 
 ### Windows · PowerShell

@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**[AI agent setup · English / Deutsch](../INSTALL.md)**
+
 > Extrae los archivos en una carpeta nueva. Usa copias y cierra Studio antes de editar el proyecto sin conexión.
 
 ### Windows · PowerShell

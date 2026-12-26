@@ -8,20 +8,20 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
-**Für Mac-Entwickler:** [macOS-Blueprint und Testanleitung](../../macos/README.md). Beiträge und Forks sind willkommen. Der Prototyp liest nur Daten und ist noch kein macOS-Release.
+## Einrichtung mit deinem Agenten
 
-> In einen neuen Ordner entpacken. Nur Kopien bearbeiten. Studio vor direkten Projektänderungen schließen.
+1. Installiere Insta360 Studio auf deinem Windows-PC und öffne es einmal.
+2. Kopiere den folgenden Text in deinen **lokalen KI-Agenten**, nicht in PowerShell. Er braucht Zugriff auf deinen PC und die MCP-Einstellungen.
+3. Bestätige die Änderungen. Nach dem Neustart des Clients frage: „Prüfe mit `studio_status`, ob Studio erkannt wird.“
 
-### Windows · PowerShell
-
-Insta360 Studio + Node.js 20+ (npm) + FFmpeg / ffprobe + Python 3
-
-```powershell
-python -m pip install numpy opencv-python
-.\setup.ps1
-npm run doctor
+```text
+Richte Insta Studio MCP Pro von CaptRauti/InstaStudioMCPPro auf diesem Windows-PC ein. Nutze https://github.com/CaptRauti/InstaStudioMCPPro/blob/main/docs/INSTALL.md und das neueste reguläre Windows-Release dieses Repos, nicht den Entwicklungsstand. Prüfe zuerst die Voraussetzungen. Frage vor Softwareinstallationen oder Änderungen meiner MCP-Konfiguration. Sichere die Konfiguration lokal, behalte bestehende Einträge und zeige keine Zugangsdaten. Prüfe die Installation und studio_status. Ändere keine Projekte, starte keinen Export und lade nichts hoch. Erkläre mir auf Deutsch, was funktioniert und ob ich meinen Client neu starten muss.
 ```
 
-MCP → `node C:/Tools/InstaStudioMCPPro/src/server.mjs` → `studio_status`
+[Manuelle Einrichtung und Fehlerhilfe (Englisch)](../INSTALL.md) · [Diagnose auf main (Englisch)](../DIAGNOSTICS.md)
+
+**Für Mac-Entwickler:** [macOS-Blueprint und Testanleitung](../../macos/README.md). Beiträge und Forks sind willkommen. Der Prototyp liest nur Daten und ist noch kein macOS-Release.
+
+Nur mit Projektkopien arbeiten. Vor direkten Projektänderungen Studio schließen.
 
 [Einrichtung, Beispiele und Grenzen → English](../../README.md#connect-your-client)

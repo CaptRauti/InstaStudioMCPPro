@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**[AI agent setup · English / Deutsch](../INSTALL.md)**
+
 > Pak uit in een nieuwe map. Werk met kopieën en sluit Studio voordat je projectbestanden wijzigt.
 
 ### Windows · PowerShell

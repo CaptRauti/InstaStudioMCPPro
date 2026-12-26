@@ -8,6 +8,8 @@
 
 [MIT](../../LICENSE) · Windows 11 · stdio
 
+**[AI agent setup · English / Deutsch](../INSTALL.md)**
+
 > Dezarhivează într-un folder nou. Lucrează pe copii și închide Studio înainte de a modifica fișierele proiectului.
 
 ### Windows · PowerShell

@@ -8,21 +8,21 @@
 
 [MIT](LICENSE) · Windows 11 · stdio
 
-**Mac developers:** [Fork the macOS blueprint](macos/README.md). Help test the read-only MCP prototype on a Mac. This is a developer preview, not a supported macOS release.
+## Let your agent set it up
 
-> Extract to a fresh folder. Work on copies. Close Studio before offline edits.
+1. Install Insta360 Studio on Windows and open it once.
+2. Paste the following into your **local AI agent**, not PowerShell. It needs access to your computer and MCP settings.
+3. Review the changes. After reloading your client, ask: “Run `studio_status`. Is Studio installed?”
 
-### Windows · PowerShell
-
-Insta360 Studio + Node.js 20+ (npm) + FFmpeg / ffprobe + Python 3
-
-```powershell
-python -m pip install numpy opencv-python
-.\setup.ps1
-npm run doctor
+```text
+Install Insta Studio MCP Pro from CaptRauti/InstaStudioMCPPro on this Windows PC. Follow https://github.com/CaptRauti/InstaStudioMCPPro/blob/main/docs/INSTALL.md and use the latest regular Windows release from that repository, not the development branch. Check prerequisites first. Ask before installing missing software or changing my MCP configuration. Preserve existing entries, back up my config locally, and never print secrets. Verify setup and studio_status. Do not edit projects, start an export or upload files. Tell me what passed and whether I need to restart my client.
 ```
 
-MCP → `node C:/Tools/InstaStudioMCPPro/src/server.mjs` → `studio_status`
+[Manual setup and troubleshooting](docs/INSTALL.md) · [Diagnostics on main](docs/DIAGNOSTICS.md)
+
+**Mac developers:** [Fork the macOS blueprint](macos/README.md). Help test the read-only MCP prototype on a Mac. This is a developer preview, not a supported macOS release.
+
+Work on project copies. Close Studio before offline edits.
 
 
 ## From a folder of clips to a reviewable cut
@@ -52,7 +52,7 @@ Start with `studio_status`. For a read-only check, pass `file` to `studio_frame_
 - Back up projects and work in a new directory. Close Studio before offline timeline or project-list writes. For GUI export, open the correct project and keep its window available. UI automation is version- and language-sensitive; German Windows is the reference environment.
 - Install Studio separately. Advanced workflows can require local models, downloaded resources and compatible media. None are included. Music rights remain with their owners.
 - `studio_cut_memory` records explicit genre/style votes locally in `~/.studio-cut-memory`. No automatic uploads or model training. `export` returns aggregate rows after five votes per style. Review before sharing.
-- `studio_camera_caps` and `studio_logs` are registered but unavailable in this distribution. Do not rely on the gRPC video export path. Check the actual output file.
+- Windows v2.0.0 has two disabled tools. On `main`, `studio_camera_caps` inspects streams and optional local rules; `studio_logs` lists metadata and classifies supplied excerpts. See [limits](docs/DIAGNOSTICS.md). Verify exported files rather than relying on gRPC status.
 - The server can change files and drive the desktop. Use a trusted client and review write permissions. Your assistant provider may process tool results remotely.
 
 ## Troubleshooting and contributions

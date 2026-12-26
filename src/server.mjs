@@ -112,15 +112,7 @@ import {
 } from "./ui.mjs";
 import { studioDataRoot } from "./assets.mjs";
 import { studioDir, studioExe, studioInfo } from "./studio-path.mjs";
-import {
-  LOG_AREAS,
-  grepLogs,
-  listCrashDumps,
-  listLogAreas,
-  listSessions,
-  readLogTail,
-  readLogWindow,
-} from "./logs.mjs";
+import { listCrashDumps } from "./logs.mjs";
 import { findText, ocrImage } from "./ocr.mjs";
 import {
   CONTROLS,
@@ -135,7 +127,7 @@ import {
   setText,
 } from "./export-dialog.mjs";
 import { readQueue, addToQueue, clearQueue, clickQueueButton } from "./export-queue.mjs";
-import { classifyLogText, explainPattern } from "./media-errors.mjs";
+import { cameraSchema, cameraSummary, logSchema, logSummary } from "./public-diagnostics.mjs";
 import { decodePreset, describePreset, readPresetModel } from "./export-model.mjs";
 import { openProjectAt } from "./pipeline.mjs";
 import { findMediaProjects, readMediaProject, summariseMediaProject } from "./insprj.mjs";
@@ -145,7 +137,7 @@ import { WRITABLE, writeMediaProject } from "./insprj-write.mjs";
 // 6.0.9 moved from Program Files to %LOCALAPPDATA%\Insta360\Apps, and the old
 // path is left behind as an empty folder, so a hardcoded value silently breaks.
 const projectSearchRoot = () => process.env.INSTA360_PROJECT_ROOT || studioDataRoot();
-const restrictedBuild = true;
+
 
 const server = new McpServer({
   name: "insta360-studio-mcp-pro",
@@ -155,11 +147,7 @@ const server = new McpServer({
 
 /** Wrap a handler so thrown errors become MCP tool errors, not crashes. */
 function tool(name, config, handler) {
-  if (restrictedBuild && ['studio_camera_caps', 'studio_logs'].includes(name)) {
-    const message = `${name} unavailable: optional resources excluded from this distribution.`;
-    config = { ...config, description: message };
-    handler = () => { throw Error(message); };
-  }
+
   server.registerTool(name, config, async (args) => {
     try {
       const result = await handler(args ?? {});
@@ -296,84 +284,10 @@ tool(
   },
 );
 
-tool(
-  "studio_logs",
-  {
-    description:
-      "Read Insta360 Studio's own logs. action=list summarises each log area (studio, detector, quick_look, setup) and says how much of it is readable, including how many of the encrypted containers the recovered keystream still opens; action=sessions lists recent Studio starts with their files; action=read returns the tail of one file; action=grep searches the logs; action=explain reads the logs *for* you — it searches with the classifier's own pattern and answers in sentences: which findings can be acted on (a frame that will not decode and shows as the red \"Corrupted Frame\" placeholder, a preview that never came up, an expired cloud token), which alarming-looking lines are normal in every session, and which decoder the session used (hardware or software); action=window (at=ISO time) returns what Studio was doing around a moment — the session is found from the time, and dates are reconstructed from the session directory, so a stall can be placed in absolute time. Studio writes its main/export/thumbnail/quick_look logs as an XOR container — those are decrypted transparently (the keystream is verified against pid and start time from the file name on every read) and reported as encrypted only when that verification fails, so a caller can tell 'nothing wrong' apart from 'cannot see'. Use studio_dumps for hang/crash minidumps.",
-    inputSchema: {
-      action: z
-        .enum(["list", "sessions", "read", "grep", "window", "explain"])
-        .optional()
-        .describe("What to do (default list)"),
-      area: z.enum(LOG_AREAS).optional().describe("Log area (list/sessions default studio; grep defaults to all areas)"),
-      file: z.string().optional().describe("Absolute path of a log file (for action=read)"),
-      pattern: z.string().optional().describe("Regular expression, case-insensitive (for action=grep)"),
-      days: z.number().optional().describe("grep: only files modified within N days (default 7)"),
-      lines: z.number().optional().describe("read: how many trailing lines (default 200)"),
-      limit: z.number().optional().describe("sessions: how many recent starts (default 5); grep: max matches (default 100)"),
-      decrypt: z
-        .boolean()
-        .optional()
-        .describe("grep: also search the encrypted containers, decrypting them (default true); false searches only plain-text logs"),
-      at: z
-        .string()
-        .optional()
-        .describe("window: an ISO date-time (e.g. 2026-11-24T17:17) — the session running at that moment is found automatically"),
-      minutes: z.number().optional().describe("window: half-width of the time window in minutes (default 5)"),
-      session: z
-        .string()
-        .optional()
-        .describe("window: pin one session directory (YYYY_MM_DD_HH_MM_SS_pid) instead of resolving the time to a session"),
-      root: z
-        .string()
-        .optional()
-        .describe("Override the Insta360 data root (e.g. a copied log tree from another machine)"),
-    },
-  },
-  async ({ action = "list", area, file, pattern, days = 7, lines = 200, limit, decrypt, at, minutes, session, root } = {}) => {
-    const env = root ? { ...process.env, INSTA360_LOCAL_ROOT: root } : process.env;
-    switch (action) {
-      case "list":
-        return listLogAreas({ env });
-      case "sessions":
-        return listSessions({ env, area: area ?? "studio", limit: limit ?? 5 });
-      case "read":
-        return readLogTail({ file, lines, env });
-      case "window":
-        return readLogWindow({ env, at, minutes: minutes ?? 5, session, areas: area ? [area] : undefined, limit: limit ?? 400 });
-      case "grep":
-        return grepLogs({ env, pattern, days, areas: area ? [area] : undefined, limit: limit ?? 100, decrypt: decrypt ?? true });
-      case "explain": {
-        // Search with the classifier's own pattern, then put what came back into plain
-        // language (src/media-errors.mjs) — the point being that a stuck import/preview
-        // page usually has a sentence behind it, and that most alarming-looking lines
-        // are normal in every session.
-        const search = pattern ?? explainPattern();
-        const found = await grepLogs({
-          env,
-          pattern: search,
-          days: days === 7 ? 2 : days,
-          areas: area ? [area] : undefined,
-          limit: limit ?? 400,
-          decrypt: decrypt ?? true,
-        });
-        const matches = found.matches ?? [];
-        const classified = classifyLogText(matches.map((m) => m.text ?? m.line ?? "").join("\n"));
-        return {
-          days: days === 7 ? 2 : days,
-          searchedWith: search === explainPattern() ? "classifier table" : "caller pattern",
-          matchedLines: matches.length,
-          unreadable: found.skippedEncryptedFiles?.length ?? 0,
-          truncated: found.truncated ?? false,
-          ...classified,
-        };
-      }
-      default:
-        throw new Error(`unknown action: ${action}`);
-    }
-  },
-);
+tool('studio_logs', {
+  description: 'List log area metadata, list session starts (action=sessions), or classify a manually redacted plain-text excerpt (action=explain, text). Does not read log contents from disk.',
+  inputSchema: logSchema,
+}, logSummary);
 
 tool(
   "studio_dumps",
@@ -427,33 +341,10 @@ tool(
   }),
 );
 
-tool(
-  "studio_camera_caps",
-  {
-    description:
-      "Look up which FOV types, modes, aspect ratios and reframe angles Insta360 Studio allows. Backed by the FOV/distance tables inside the app's Qt resources, so it matches what the UI enforces. With no camera it lists every known camera.",
-    inputSchema: {
-      camera: z.string().optional().describe('Camera name, e.g. "X6", "X4", "Ace Pro 2". Omit to list all.'),
-      fov: z.string().optional().describe('FOV type, e.g. "Dewarp", "Linear", "MegaView"'),
-      videoPhoto: z.string().optional().describe('"Video" or "Photo"'),
-      mode: z.string().optional().describe('e.g. "Sphere", "Flat"'),
-      aspect: z.string().optional().describe('e.g. "16:9", "9:16", "1:1"'),
-      angle: z.number().optional().describe("FOV angle in degrees to validate against the allowed range"),
-    },
-  },
-  async ({ camera, fov, videoPhoto, mode, aspect, angle }) => {
-    const { cameraAngles, cameraCaps, describeCamera, listCameras, validateFov } = await import('./camera.mjs');
-    if (!camera) {
-      return { cameras: listCameras(), summary: listCameras().map(describeCamera) };
-    }
-    const caps = cameraCaps(camera);
-    if (!caps) return { error: `unknown camera "${camera}"`, known: listCameras() };
-    const rules = cameraAngles(camera, { fov, videoPhoto, mode, aspect });
-    const out = { ...caps, matchedRules: rules.length, rules: rules.slice(0, 60) };
-    if (angle != null) out.validation = validateFov(camera, { fov, videoPhoto, mode, aspect, angle });
-    return out;
-  },
-);
+tool('studio_camera_caps', {
+  description: 'Inspect first video stream properties with file (absolute local video path). Optional INSTA360_CAMERA_PROFILE supplies operator-defined FOV rules; not manufacturer limits. A null validation is inconclusive.',
+  inputSchema: cameraSchema,
+}, cameraSummary);
 
 // ---------------------------------------------------------------------------
 // Projects (.insproj)
