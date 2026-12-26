@@ -13,6 +13,7 @@ import { highlights } from "./highlights.mjs";
 import { privacy, privacySchema } from './privacy.mjs';
 import { dialogue, dialogueSchema } from './dialogue.mjs';
 import { directorMode, modeSchema } from './director-mode.mjs';
+import * as color from './ilog.mjs';
 import { preflight, preflightSchema, verifyOutput, verifySchema } from './reliability.mjs';
 import { tourPlan } from "./tour.mjs";
 import { analyzeRhythm } from "./rhythm.mjs";
@@ -146,7 +147,7 @@ const projectSearchRoot = () => process.env.INSTA360_PROJECT_ROOT || studioDataR
 const server = new McpServer({
   name: "insta360-studio-mcp-pro",
   title: "Insta Studio MCP Pro",
-  version: "2.2.0",
+  version: "2.3.0",
 });
 
 /** Wrap a handler so thrown errors become MCP tool errors, not crashes. */
@@ -179,6 +180,13 @@ tool('studio_dialogue', {
   description: 'Estimate speech intervals, bind music and evidence hashes or mix a ducked WAV retaining source speech. Only confirm rights on explicit user approval.',
   inputSchema: dialogueSchema,
 }, dialogue);
+tool('studio_ilog_detect', {description:'Read explicit model and profile tags. Unknown is not Standard.', inputSchema:color.schemas.detect},color.detect);
+tool('studio_lut_list', {description:'List Studio I-Log cubes or a local directory.', inputSchema:color.schemas.list},color.list);
+tool('studio_lut_preview', {description:'New PNG: original left, LUT right. Manual requires confirmed camera and I-Log.', inputSchema:color.schemas.preview},color.preview);
+tool('studio_lut_apply', {description:'Flat footage to new 10-bit HEVC Rec.709 MP4 with sound. Manual only for confirmed I-Log. Custom requires cube. Bypass returns source.', inputSchema:color.schemas.apply},color.apply);
+tool('studio_lut_batch', {description:'Sequential LUT exports with per-job results. Check failures. Never guess a profile.', inputSchema:color.schemas.batch},color.batch);
+tool('studio_color_audit', {description:'Sample one frame for RGB means and near-clipping fractions.', inputSchema:color.schemas.audit},color.audit);
+tool('studio_color_match', {description:'Approximate midtone balance for two similar SDR scenes. Writes new MP4 with audio. Review visually.', inputSchema:color.schemas.match},color.match);
 tool('studio_director_mode', {
   description: 'Plan or render reviewed flat footage with alternate cuts and quality checks. Use clear only after human review. Mute camera audio. Require explicit soundtrack permission.',
   inputSchema: modeSchema,

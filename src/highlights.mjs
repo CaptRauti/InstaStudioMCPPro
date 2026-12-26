@@ -26,7 +26,7 @@ export async function probe(file) {
   const info = JSON.parse(await mediaCommand("ffprobe", ["-protocol_whitelist", "file",
     "-show_streams", "-show_format", "-of", "json", path]));
   const video = info.streams.find(s => s.codec_type === "video" && !s.disposition?.attached_pic);
-  return { path, duration: Number(video?.duration ?? info.format.duration),
+  return { path, lutConverted: info.format.tags?.comment === 'MCP-LUT-Rec709', duration: Number(video?.duration ?? info.format.duration),
     audioSeconds: Number(info.streams.find(s => s.codec_type === "audio")?.duration),
     audio: info.streams.some(s => s.codec_type === "audio"), video };
 }

@@ -83,7 +83,7 @@ export async function directorMode(input) {
     if (r.out-r.in < Math.max(1,2*transition+.01)) continue;
     const quality = shotQuality(await sample(p.path,r.in,Math.min(r.out-r.in,pace)));
     const role = r.role ?? roles[Math.round(i*3/Math.max(1,allowed.length-1))];
-    ranked.push({...r,id,quality,role});
+    ranked.push({...r,id,quality,role,lutConverted:p.lutConverted});
   }
   const report = { excluded, manualReviewRequired:true, cameraAudio:false, automaticPersonDetection:false };
   const selections = requests.map(r => select(ranked,r.variant,a.seconds,pace,transition));
@@ -100,7 +100,7 @@ export async function directorMode(input) {
     const {shots,chosen} = selections[i];
     const plan = timing({shots,seconds:a.seconds,transition},rhythm);
     const job = {output, shots:plan.shots.map(s => ({...s,volume:0})), transition, music,
-      musicVolume:.75, autoGrade:true, fade:1, aspect:a.profile === 'social' ? '9:16' : '16:9',
+      musicVolume:.75, autoGrade:!chosen.some(r => r.lutConverted), fade:1, aspect:a.profile === 'social' ? '9:16' : '16:9',
       captions:a.title ? [{text:a.title,in:.5,out:Math.min(4,a.seconds-.5),position:'title'}] : []};
     assertReviewed(job.shots,chosen);
     return {variant,job,cuts:plan.cuts,bpm:plan.bpm,selection:chosen.map(({role,quality}) => ({role,score:quality.score}))};
