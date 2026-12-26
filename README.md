@@ -8,7 +8,11 @@
 
 [MIT](LICENSE) · Windows 11 · stdio
 
-**2.1.0 · Easy Setup & Reliability** — 89 tools, 86 tests. A native Windows export produced 27,001 frames at 3840 × 2160 with H.264 and AAC (900.03 seconds). Studio may temporarily stop responding while loading. Allow up to four minutes for library detection and configure a longer client timeout. A timeout does not establish a crash.
+**Maintenance mode from 2.2.0:** fixes and compatibility updates remain in scope. New editor development moves to OpenSphere Studio. This repository stays open for issue reports.
+
+**2.2.0 · Creative Control** — 92 tools, 100 local tests passed with optional fixtures enabled. [See the three new tools and their limits](#220--creative-control). Detection is advisory: a synthetic test pattern triggered face alerts in 9 of 120 frames. Never use detection alone to approve publication.
+
+**2.1.0 · Easy Setup & Reliability** — A native Windows export produced 27,001 frames at 3840 × 2160 with H.264 and AAC (900.03 seconds). Studio may temporarily stop responding while loading. Allow up to four minutes for library detection and configure a longer client timeout. A timeout does not establish a crash.
 
 ## Let your agent set it up
 
@@ -63,7 +67,21 @@ Use a new folder for setup. If dependencies are already installed, run `npm run 
 
 Independent MIT-licensed project. Not affiliated with or supported by Insta360. Built with Node.js, the Model Context Protocol SDK, FFmpeg and OpenCV.
 
-<details><summary>89 MCP tools · registry</summary>
+## 2.2.0 · Creative Control
+
+These independent tools work on local flat media, not Studio timelines. Use absolute paths and fresh output names. Inspect every result before sharing.
+
+1. **Privacy**: `studio_privacy` takes `file`, `target` (`faces`, `people`, `both`) and `action` (`detect` or `pixelate` with `output`). Requires Python with opencv-python (set `INSTA360_PYTHON` if needed). The new MP4 is silent and constant-rate. HOG and Haar can miss people, especially in profile or behind objects. No age classification or automatic clearance.
+2. **Audio**: `studio_dialogue` estimates speech intervals in `source` (up to ten minutes). `action: rights` hashes `music` and `evidence`. After explicit approval, use `action: mix` with both files, `source`, `output` and `confirmation` containing `confirmed: true`, `musicSha256` and `evidenceSha256`. This lowers music under likely speech and **keeps dialogue** in the stereo WAV. Hashes identify files; they do not prove licensing.
+3. **Director**: `studio_director_mode` plans by default. Supply `ranges` with `file`, `in` and `out` in seconds, `review: clear` only after human inspection, plus `seconds` and `output`. `variant: story` uses supplied story roles or order, not semantic recognition. Add up to two `alternates` with their own `variant` and `output`. `render: true` creates muted-camera MP4s and checks decoding, duration, black and frozen frames. Soundtrack confirmation is a separate declaration, not a license lookup. Review failed outputs manually.
+
+Audio and Director require FFmpeg/ffprobe. For full tests use an FFmpeg build with flite, Python with OpenCV and Matplotlib, and set `DIRECTOR_FIXTURE` to a ten-second moving MP4 with sound.
+
+<details><summary>92 MCP tools · registry</summary>
+
+- `studio_director_mode`
+- `studio_dialogue`
+- `studio_privacy`
 
 - `studio_adaptive_camera`
 - `studio_adaptive_framing`

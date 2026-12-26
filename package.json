@@ -1,6 +1,6 @@
 {
   "name": "insta360-studio-mcp-pro",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Insta Studio MCP Pro: independent MCP server for Insta360 Studio on Windows. Not affiliated with or supported by Insta360.",
   "type": "module",
@@ -12,7 +12,7 @@
     "start": "node src/server.mjs",
     "doctor": "node scripts/doctor.mjs",
     "check": "node --check src/assets.mjs && node --check src/auto-director.mjs && node --check src/auto-edit.mjs && node --check src/auto-movie.mjs && node --check src/creative.mjs && node --check src/editor.mjs && node --check src/exact-export.mjs && node --check src/safe-export.mjs && node --check src/safe-stage.mjs && node --check src/export-dialog.mjs && node --check src/export-model.mjs && node --check src/export-queue.mjs && node --check src/export-verify.mjs && node --check src/exporter.mjs && node --check src/filters.mjs && node --check src/frame-audit.mjs && node --check src/grpc-client.mjs && node --check src/highlights.mjs && node --check src/insprj-serialise.mjs && node --check src/insprj-write.mjs && node --check src/insprj.mjs && node --check src/keyframes.mjs && node --check src/logs.mjs && node --check src/media-errors.mjs && node --check src/mixed-cut.mjs && node --check src/montage.mjs && node --check src/motion-cut.mjs && node --check src/beat-edit.mjs && node --check src/movie-resources.mjs && node --check src/multicam.mjs && node --check src/native-crop.mjs && node --check src/native-draft.mjs && node --check src/native-feedback.mjs && node --check src/native-framing.mjs && node --check src/native-music.mjs && node --check src/native-speed.mjs && node --check src/ocr.mjs && node --check src/pipeline.mjs && node --check src/png.mjs && node --check src/portrait-draft.mjs && node --check src/portrait.mjs && node --check src/preflight.mjs && node --check src/prefs.mjs && node --check src/project.mjs && node --check src/render-jobs.mjs && node --check src/rhythm.mjs && node --check src/rough-cut.mjs && node --check src/safe-save.mjs && node --check src/server.mjs && node --check src/smart-edit.mjs && node --check src/sphere-cut.mjs && node --check src/story-shots.mjs && node --check src/studio-path.mjs && node --check src/studio-project.mjs && node --check src/thumbnail.mjs && node --check src/timeline-plan.mjs && node --check src/title-layers.mjs && node --check src/sticker-library.mjs && node --check src/tour-preview.mjs && node --check src/tour.mjs && node --check src/transitions.mjs && node --check src/travel.mjs && node --check src/ui.mjs && node --check src/cut-memory.mjs",
-    "test": "node --test tests/reliability.test.mjs tests/public-diagnostics.test.mjs tests/registry-readme.test.mjs tests/auto-edit.test.mjs tests/export-finalize.test.mjs tests/native-music.test.mjs tests/title-layers.test.mjs tests/safe-stage.test.mjs tests/studio-stop.test.mjs tests/cut-memory.test.mjs"
+    "test": "node --test tests/privacy.test.mjs tests/dialogue.test.mjs tests/director-mode.test.mjs tests/reliability.test.mjs tests/public-diagnostics.test.mjs tests/registry-readme.test.mjs tests/auto-edit.test.mjs tests/export-finalize.test.mjs tests/native-music.test.mjs tests/title-layers.test.mjs tests/safe-stage.test.mjs tests/studio-stop.test.mjs tests/cut-memory.test.mjs"
   },
   "keywords": [
     "mcp",

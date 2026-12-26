@@ -160,7 +160,7 @@ async function render(config, dir) {
   await writeFile(join(dir, "graph.txt"), graph.join(";\n"));
   await mediaCommand("ffmpeg", [...args, "-/filter_complex", "graph.txt", "-map", v, "-map", a,
     "-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-crf", String(crf), "-pix_fmt", "yuv420p",
-    "-r", String(fps), "-c:a", "aac", "-b:a", "192k", "-t", String(total), "-movflags", "+faststart", target], dir);
+    "-map_metadata", "-1", "-map_chapters", "-1", "-r", String(fps), "-c:a", "aac", "-b:a", "192k", "-t", String(total), "-movflags", "+faststart", target], dir);
   const result = await probe(target);
   if (!Number.isFinite(result.audioSeconds) || Math.abs(result.audioSeconds - total) > 0.1 ||
       result.video?.codec_name !== "h264" || result.video?.width !== width || result.video.height !== height ||
