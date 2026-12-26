@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
+
+test('stdio registry, project copy, local render and decode',async t=>{
+  const client=new Client({name:'smoke',version:'1.0.0'});
+  await client.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('./desktop.mjs',import.meta.url))]}));
+  t.after(()=>client.close());
+  const tools=(await client.listTools()).tools;
+  assert.equal(new Set(tools.map(x=>x.name)).size,12);
+  const call=async(name,args={})=>{const r=await client.callTool({name,arguments:args});assert.ok(!r.isError,r.content[0].text);return JSON.parse(r.content[0].text)};
+  const host=await call('studio_status');assert.equal(host.platform,process.platform);assert.ok(host.ffmpeg && host.ffprobe);
+  const dir=await mkdtemp(join(tmpdir(),'Studio Mac '));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const project=join(dir,'copy.insproj');await writeFile(project,JSON.stringify({tracks:[{clips:[{}]}]}));
+  assert.equal((await call('studio_timeline_summary',{file:project})).clips,1);
+  const file=join(dir,'sample clip.mp4'),output=join(dir,'cut.mp4');
+  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=s=640x360:r=30:d=6','-f','lavfi','-i','sine=duration=6','-c:v','libx264','-c:a','aac',file]);
+  const args={ranges:[{file,in:0,out:5}],seconds:4,render:true,output};
+  assert.equal((await call('studio_director_mode',args)).code,'NEED_REVIEWED_FOOTAGE');
+  args.ranges[0].review='clear';const cut=await call('studio_director_mode',args);assert.ok(cut.ok,JSON.stringify(cut.result));
+  const info=await call('studio_media_probe',{file:output});assert.ok(Math.abs(info.duration-4)<.05);
+  execFileSync('ffmpeg',['-v','error','-xerror','-i',output,'-f','null','-']);
+  console.log(host.platform,tools.length,info.video.codec_name,info.duration,cut.result.results[0].quality);
+});
