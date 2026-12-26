@@ -26,7 +26,7 @@ Install Insta Studio MCP Pro from CaptRauti/InstaStudioMCPPro on this Windows PC
 
 [Manual setup and troubleshooting](docs/INSTALL.md) · [Diagnostics on main](docs/DIAGNOSTICS.md)
 
-**Mac developers:** [Fork the macOS blueprint](macos/README.md). Help test the read-only MCP prototype on a Mac. This is a developer preview, not a supported macOS release.
+**Mac developers:** [Download macOS Preview 1](https://github.com/CaptRauti/InstaStudioMCPPro/releases/tag/v2.2.0-macos-preview.1) · [Build and test](macos/README.md) · [Report feedback](https://github.com/CaptRauti/InstaStudioMCPPro/issues/new?template=macos-preview.yml). **Not tested on a real Mac.** This separate 12-tool preview is not the Windows release.
 
 Work on project copies. Close Studio before offline edits.
 

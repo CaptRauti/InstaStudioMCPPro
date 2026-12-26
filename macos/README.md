@@ -1,8 +1,22 @@
-# Insta Studio MCP Pro · macOS port blueprint
+# Insta Studio MCP Pro · macOS Developer Preview 1
 
 **Independent project by CaptRauti. Not affiliated with, endorsed by or supported by Insta360.**
 
-This is a read-only developer prototype, not a macOS release. The first contribution we need is a test on a real Mac. No paid developer account, video upload or control of Studio is needed for this check. [Fork the repository](https://github.com/CaptRauti/InstaStudioMCPPro/fork) or [report results](https://github.com/CaptRauti/InstaStudioMCPPro/issues/new).
+**Not tested on a real Mac.** Neither Apple Silicon nor Intel has been verified. This is a Node.js stdio server, not a signed app. The 12-tool preview can write media files and request that Studio open a clip. It does not automate the Studio UI, modify Studio timelines, stitch camera footage or run native exports.
+
+## Try the packaged server
+
+Download the named ZIP from [Preview 1](https://github.com/CaptRauti/InstaStudioMCPPro/releases/tag/v2.2.0-macos-preview.1), not the automatic source archive. Read [installation and dependencies](INSTALL-preview.txt), then run `bash setup.command` inside the extracted folder. The smoke test uses generated footage and does not need Studio. Use disposable files for further tests.
+
+## Build from a checkout
+
+From the repository root run `python3 macos/build-preview.py /tmp/studio-preview` using Python 3.9+. Unzip the result into a new directory and run setup there. The builder places the Mac lockfile at the package root so both `macos/desktop.mjs` and shared modules under `src/` resolve the same dependencies. Do not install the Windows root package. Run `npm test` in the extracted folder to repeat the stdio, timeline and FFmpeg round trip. `macos/desktop.test.mjs` is the integration test. Add synthetic fixtures only.
+
+[Send a Mac test report](https://github.com/CaptRauti/InstaStudioMCPPro/issues/new?template=macos-preview.yml). Successful installs are useful too. Remove usernames, paths and secrets; never upload personal footage or projects.
+
+## Optional legacy read-only prototype
+
+The rest of this page describes `macos/server.mjs`, a separate minimal diagnostic server in the source checkout, **not** the preview entry point.
 
 ## Run from the repository root
 
@@ -50,4 +64,4 @@ Replace both paths (`command -v node` gives the executable). Remove the second a
 | Studio services | Future Mac adapter | Verify service availability on Mac independently. Do not assume Windows process names or ports. |
 | Export | Separate opt-in adapter | Test denied permissions and cancellation. Verify a fresh playable file, frame count and audio. No background input until target isolation is proven. |
 
-Keep the registry explicit: do not import `../src/server.mjs` or expose unsupported tools. Run the tests from this directory. The stdio tests use synthetic data and do not establish native Studio compatibility. Submit small pull requests against `main` under the repository's [MIT license](../LICENSE). A Mac package should only be published after a real installation and project test.
+Keep the registry explicit: do not import `../src/server.mjs` or expose unsupported tools. The stdio tests use synthetic data and do not establish native Studio compatibility. Submit small pull requests against `main` under the repository's [MIT license](../LICENSE). A stable Mac release requires real installation and project tests.

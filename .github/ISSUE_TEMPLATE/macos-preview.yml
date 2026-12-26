@@ -1,0 +1,35 @@
+name: macOS Preview feedback
+description: Report a successful Mac test, a problem or a proposed improvement.
+title: '[macOS Preview 1] '
+body:
+  - type: markdown
+    attributes:
+      value: This report is public. Remove personal paths, credentials and client configuration. Do not attach real media or projects.
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Hardware
+      options: [Apple Silicon, Intel, Other]
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: macOS, Node.js, FFmpeg and MCP client versions
+      placeholder: Include Studio version if tested
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Result
+      options: [Success, Installation problem, Test failure, Client problem, Studio integration, Suggestion]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What did you test and what happened?
+      description: Include setup.command outcome, tool names, expected vs actual results and the first sanitized error if any.
+    validations:
+      required: true

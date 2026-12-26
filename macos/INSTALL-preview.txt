@@ -1,0 +1,19 @@
+Insta Studio MCP Pro | macOS 2.2.0 preview 1
+NOT TESTED ON A REAL MAC. Apple Silicon and Intel compatibility is unverified.
+Report success or problems: https://github.com/CaptRauti/InstaStudioMCPPro/issues/new?template=macos-preview.yml
+Remove personal paths and secrets. Do not attach real media or project files.
+Independent software. Not affiliated with or supported by Insta360.
+
+This is a Node.js stdio server, not a signed .app. Built and smoke-tested on Windows, not yet validated on macOS. Use a trusted local MCP client. Install Node.js 20+ with npm and a recent FFmpeg with ffprobe, libx264, AAC and -/filter_complex support. For captions use a build with drawtext. Optional privacy detection needs Python 3 and opencv-python; set INSTA360_PYTHON to the absolute interpreter path in your MCP client's environment for a virtual environment.
+
+Unzip in a permanent folder. In Terminal change into the extracted folder containing this file, review setup.command, then run:
+
+  bash setup.command
+
+This verifies package files, installs locked npm dependencies locally and runs a synthetic render test. It prints a JSON entry with absolute paths. Merge the entry into your client without replacing existing servers, restart the client and call studio_status. No administrator access or client configuration changes by the script. If setup fails, include the first error when reporting results. The test only uses generated clips, not your library.
+
+Use absolute local paths. The server has the file access of your account. Only share trusted media with it. To request opening media in the background, install Insta360 Studio in /Applications or ~/Applications, or configure STUDIO_APP with the absolute .app path. A successful launch request is not proof of import. Read a copy of a timeline .insproj with studio_timeline_summary. No Studio database writes, UI control, native export, proprietary stitching or gRPC automation. Use flat video exported from Studio for editing.
+
+Tools: studio_status, studio_open_media, studio_timeline_summary, studio_media_probe, studio_highlights, studio_music_beats, studio_montage, studio_montage_status, studio_tour_preview, studio_director_mode, studio_privacy, studio_dialogue.
+
+Start with studio_media_probe on a local MP4. For studio_director_mode supply ranges [{file,in,out,review}], seconds and a fresh output MP4. Times are seconds. Use review=clear only after human review. Defaults to planning; render=true exports with camera audio muted. Other montage tools do not enforce review. Privacy pixelation creates silent copies; face, person and speech detection can miss subjects or report false positives. Check results before sharing. Only confirm music permission after checking rights. No legal verification is performed.
