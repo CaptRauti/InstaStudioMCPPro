@@ -23,7 +23,7 @@ Richte Insta Studio MCP Pro von CaptRauti/InstaStudioMCPPro auf diesem Windows-P
 ## Checklist for agents and manual setup
 
 1. Identify the MCP client and its supported local stdio configuration. If unclear, ask the user. On Windows check `node -v` (20+), `npm.cmd -v`, `python --version` (3), `ffmpeg -version`, `ffprobe -version` and `python -c "import numpy, cv2"`. Check the environment visible to the client, not just a terminal. Ask before installing anything missing. If using a Python virtual environment, put its Scripts directory on the MCP process PATH too.
-2. In [Releases](https://github.com/CaptRauti/InstaStudioMCPPro/releases), open the latest non-preview release → **Assets** → the named `InstaStudioMCPPro-<version>.zip`. Check the SHA-256 against the GitHub asset digest if available (`Get-FileHash .\InstaStudioMCPPro-2.0.0.zip` for v2.0.0). Stop on mismatch. Extract into a fresh user-writable folder. Never install over an existing directory.
+2. In [Releases](https://github.com/CaptRauti/InstaStudioMCPPro/releases), open the latest non-preview release → **Assets** → the named `InstaStudioMCPPro-<version>.zip`. Check the SHA-256 against the GitHub asset digest if available (`Get-FileHash .\InstaStudioMCPPro-2.1.0.zip` for v2.1.0). Stop on mismatch. Extract into a fresh user-writable folder. Never install over an existing directory.
 3. In the folder containing `setup.ps1`, review the script and run the following in PowerShell. Run the first command only for missing Python packages, with approval. Do not change machine-wide security policy.
 
 ```powershell
@@ -41,4 +41,6 @@ node tests/mcp-call.mjs studio_status '{}'
 
 ## Versions
 
-The v2.0.0 Windows asset has two disabled tools: `studio_camera_caps` and `studio_logs`. Their limited replacements on `main` are not part of that ZIP. Installing the release does not install development code.
+Since 2.1, run `.\setup.ps1 -CheckOnly` in the extracted folder before installation to check the manifest and prerequisites without installing packages. After connecting the client, call `studio_preflight` to distinguish basic readiness from optional movie resources. For a strict automatic-movie check run `npm.cmd run doctor -- --movie`. Never install or download a model without the user's approval.
+
+The 2.0.0 ZIP does not support `-CheckOnly` or `studio_preflight`. It also lacks the limited camera and log diagnostics introduced in 2.1.

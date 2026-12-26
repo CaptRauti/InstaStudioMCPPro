@@ -174,20 +174,6 @@ export function compareExport(settings, probe) {
   };
 }
 
-const EMPTY_PROBE = {
-  file: null,
-  codec: null,
-  codecTag: null,
-  width: null,
-  height: null,
-  fps: null,
-  rFps: null,
-  frames: null,
-  duration: null,
-  bitRate: null,
-  container: null,
-  hasAudio: false,
-};
 
 /**
  * ffprobe a produced file into the shape `compareExport` wants.
@@ -207,7 +193,7 @@ export function probeMedia(file, { ffprobe = DEFAULT_FFPROBE, retries = 2, sleep
           "-v",
           "error",
           "-show_entries",
-          "stream=codec_type,codec_name,codec_tag_string,width,height,r_frame_rate,avg_frame_rate,nb_frames,duration,bit_rate",
+          "stream=codec_type,codec_name,codec_tag_string,width,height,r_frame_rate,avg_frame_rate,nb_frames,duration,bit_rate,pix_fmt,color_transfer,color_primaries,color_space,channels,sample_rate:stream_disposition=attached_pic:stream_side_data=side_data_type",
           "-show_entries",
           "format=format_name,duration,bit_rate",
           "-of",
@@ -218,8 +204,8 @@ export function probeMedia(file, { ffprobe = DEFAULT_FFPROBE, retries = 2, sleep
       );
       const info = JSON.parse(raw);
       const streams = info.streams ?? [];
-      const v = streams.find((x) => x.codec_type === "video") ?? streams[0];
-      if (!v) return { ...EMPTY_PROBE, file };
+      const v = streams.find((x) => x.codec_type === "video" && !x.disposition?.attached_pic);
+      if (!v) return null;
       const ratio = (r) => {
         const [num, den] = String(r ?? "0/1").split("/").map(Number);
         const val = den ? num / den : NaN;
@@ -245,6 +231,10 @@ export function probeMedia(file, { ffprobe = DEFAULT_FFPROBE, retries = 2, sleep
         bitRate: Number(v.bit_rate ?? info.format?.bit_rate ?? 0) || null,
         container: info.format?.format_name ?? null,
         hasAudio: streams.some((x) => x.codec_type === "audio"),
+        audio: streams.filter(x => x.codec_type === 'audio').map(x => ({ codec:x.codec_name, channels:x.channels, sampleRate:Number(x.sample_rate) || null })),
+        color: { pixelFormat:v.pix_fmt ?? null, transfer:v.color_transfer ?? null,
+          primaries:v.color_primaries ?? null, matrix:v.color_space ?? null,
+          dolbyVisionConfigSeen:(v.side_data_list ?? []).some(x => /DOVI configuration/i.test(x.side_data_type)) },
       };
     } catch {
       if (attempt >= retries) return null;

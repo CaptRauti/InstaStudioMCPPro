@@ -8,6 +8,8 @@
 
 [MIT](LICENSE) · Windows 11 · stdio
 
+**2.1.0 · Easy Setup & Reliability** — 89 tools, 86 tests. A native Windows export produced 27,001 frames at 3840 × 2160 with H.264 and AAC (900.03 seconds). Studio may temporarily stop responding while loading. Allow up to four minutes for library detection and configure a longer client timeout. A timeout does not establish a crash.
+
 ## Let your agent set it up
 
 1. Install Insta360 Studio on Windows and open it once.
@@ -45,14 +47,14 @@ After setup, use an absolute path. Adapt the enclosing configuration key to your
 {"mcpServers":{"studio":{"command":"node","args":["C:/Tools/InstaStudioMCPPro/src/server.mjs"]}}}
 ```
 
-Start with `studio_status`. For a read-only check, pass `file` to `studio_frame_audit`. It samples the picture, not every frame or the audio. Long 4K checks try CUDA first and fall back to CPU. Increase your client timeout for long jobs.
+Start with `studio_status`, then `studio_preflight` for missing dependencies and ambiguous movie resources. For a read-only check, pass `file` to `studio_frame_audit` for sampled borders or `studio_verify_export` for a full decode of the first video and audio streams. Increase your client timeout for long jobs. See [2.1 checks and examples](docs/DIAGNOSTICS.md).
 
 ## Before editing
 
 - Back up projects and work in a new directory. Close Studio before offline timeline or project-list writes. For GUI export, open the correct project and keep its window available. UI automation is version- and language-sensitive; German Windows is the reference environment.
 - Install Studio separately. Advanced workflows can require local models, downloaded resources and compatible media. None are included. Music rights remain with their owners.
 - `studio_cut_memory` records explicit genre/style votes locally in `~/.studio-cut-memory`. No automatic uploads or model training. `export` returns aggregate rows after five votes per style. Review before sharing.
-- Windows v2.0.0 has two disabled tools. On `main`, `studio_camera_caps` inspects streams and optional local rules; `studio_logs` lists metadata and classifies supplied excerpts. See [limits](docs/DIAGNOSTICS.md). Verify exported files rather than relying on gRPC status.
+- Since 2.1, `studio_camera_caps` inspects streams and optional local rules; `studio_logs` lists metadata and classifies supplied excerpts. No vendor profiles or automatic log body access. `studio_export` rejects gRPC video types 9 and 10 before dispatch. Confirm the editor project before using `studio_ui_export` (verification now defaults to on).
 - The server can change files and drive the desktop. Use a trusted client and review write permissions. Your assistant provider may process tool results remotely.
 
 ## Troubleshooting and contributions
@@ -61,7 +63,7 @@ Use a new folder for setup. If dependencies are already installed, run `npm run 
 
 Independent MIT-licensed project. Not affiliated with or supported by Insta360. Built with Node.js, the Model Context Protocol SDK, FFmpeg and OpenCV.
 
-<details><summary>87 MCP tools · registry</summary>
+<details><summary>89 MCP tools · registry</summary>
 
 - `studio_adaptive_camera`
 - `studio_adaptive_framing`
@@ -125,6 +127,8 @@ Independent MIT-licensed project. Not affiliated with or supported by Insta360. 
 - `studio_sphere_cut`
 - `studio_sphere_director`
 - `studio_status`
+- `studio_preflight`
+- `studio_verify_export`
 - `studio_thumbnail_heartbeat`
 - `studio_thumbnail_remove`
 - `studio_thumbnail_request`

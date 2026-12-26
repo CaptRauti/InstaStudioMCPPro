@@ -117,7 +117,7 @@ export async function waitForWindow({ timeoutMs = 90000, pollMs = 2000 } = {}) {
  * exists — measured in the first pipeline run, where a fixed 3s settle after the
  * handle was not enough.
  */
-export async function waitForLibrary({ title = DEFAULT_WINDOW_TITLE, timeoutMs = 120000, pollMs = 2500 } = {}) {
+export async function waitForLibrary({ title = DEFAULT_WINDOW_TITLE, timeoutMs = 240000, pollMs = 2500 } = {}) {
   const deadline = Date.now() + timeoutMs;
   let last = null;
   while (Date.now() < deadline) {
@@ -147,7 +147,7 @@ export async function waitForLibrary({ title = DEFAULT_WINDOW_TITLE, timeoutMs =
     }
     await sleep(pollMs);
   }
-  return { ok: false, error: "start page did not render in time", words: last?.words?.length ?? 0 };
+  return { ok: false, code: 'LIBRARY_NOT_CONFIRMED', error: "Library not confirmed before timeout. Studio may still be loading; check the window before retrying. Do not force quit.", words: last?.words?.length ?? 0 };
 }
 
 // Only an explicit empty process list permits offline writes. An unreadable
@@ -751,8 +751,9 @@ export async function runPipeline({
   if (!opened.ok) return { ok: false, error: "project did not open in the editor", stages };
 
   // 4. Export.
-  const exp = await runExport({ title, ...exportOpts });
+  const exp = await runExport({ title, verify:true, ...exportOpts });
   stage("export", {
+    code: exp.code ?? null,
     ok: exp.ok,
     file: exp.file ?? null,
     bytes: exp.size ?? null,
@@ -760,12 +761,13 @@ export async function runPipeline({
     error: exp.error ?? null,
   });
 
-  if (!keepStudioOpen) {
+  if (!keepStudioOpen && exp.ok) {
     const cleanup = await stopStudio();
     if (!cleanup.ok) return { ...cleanup, exportOk: Boolean(exp.ok), stages, project: written.file, file: exp.file ?? null };
   }
 
-  return { ok: Boolean(exp.ok), stages, project: written.file, file: exp.file ?? null };
+  return { ok: Boolean(exp.ok), stages, project: written.file, file: exp.file ?? null,
+    code: exp.code ?? null, error: exp.error ?? null };
 }
 
 export { applySettings };
