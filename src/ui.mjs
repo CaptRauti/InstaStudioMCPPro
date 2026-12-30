@@ -11,7 +11,9 @@
 // Everything here is deterministic — no vision model, no hardcoded coordinates.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { confirmDestination, confirmNewVideo } from './native-gate.mjs';
+import { existsSync, mkdirSync, readdirSync, statSync, lstatSync } from "node:fs";
+import { inspectBoxes } from './export-verify.mjs';
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,7 +78,10 @@ function runPs(script, args, { timeout = 30000 } = {}) {
     } catch {
       /* not JSON: fall back to the raw text */
     }
-    const e = new Error(parsed?.error ?? (raw || String(err.stderr ?? "").trim() || `powershell exited ${err.status}`));
+    const fallback = err.code === 'ETIMEDOUT'
+      ? `Studio UI helper timed out after ${timeout} ms; check window responsiveness before retrying.`
+      : `PowerShell helper failed (${err.status ?? err.code ?? err.signal ?? 'unknown'})`;
+    const e = new Error(parsed?.error ?? (raw || String(err.stderr ?? "").trim() || fallback));
     e.status = err.status;
     e.detail = parsed;
     throw e;
@@ -154,20 +159,21 @@ export function moveWindow({ title = DEFAULT_WINDOW_TITLE, x = 100, y = 40, widt
  * Screenshot the window. mode "print" uses PrintWindow (occlusion-proof);
  * "screen" uses BitBlt of the visible area.
  */
-export function capture({ title = DEFAULT_WINDOW_TITLE, mode = "print", out } = {}) {
+export function capture({ title = DEFAULT_WINDOW_TITLE, mode = "print", out, timeout = 30000 } = {}) {
   const file = out ?? path.join(shotDir(), `studio-${Date.now()}.png`);
   const args = ["-Action", "capture", "-Title", title, "-Out", file];
   if (mode === "print") args.push("-Text", "print");
-  const r = runPs(WIN32_PS1, args, { timeout: 30000 });
+  const r = runPs(WIN32_PS1, args, { timeout });
   if (!r || r.ok === false) throw new Error(`capture failed for "${title}"`);
   return { path: file, width: r.width, height: r.height, mode: r.mode ?? mode, window: r };
 }
 
 /** Click at window-relative coordinates. */
-export function click({ title = DEFAULT_WINDOW_TITLE, x, y, double = false, button = "left" } = {}) {
+export function click({ title = DEFAULT_WINDOW_TITLE, x, y, double = false, button = "left", expectedWindow } = {}) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("click needs numeric x and y");
   const action = double ? "dblclick" : "click";
   const args = ["-Action", action, "-Title", title, "-X", String(Math.round(x)), "-Y", String(Math.round(y))];
+  if (expectedWindow) args.push('-ExpectedHwnd', String(expectedWindow.hwnd), '-ExpectedOwner', String(expectedWindow.ownerPid));
   // Studio creates a view keyframe from a right-button gesture, so the button has to
   // reach the helper; it is not a detail the caller can drop.
   if (button && button !== "left") args.push("-Button", button);
@@ -456,7 +462,7 @@ export function exportDialogLabels({ title = DEFAULT_WINDOW_TITLE, shot } = {}) 
 export function uiState({ title = DEFAULT_WINDOW_TITLE, mode = "print", verifyDialog = true } = {}) {
   const shot = capture({ title, mode });
   const analysis = analyzeShot(shot.path);
-  const state = { window: windowInfo(title), screenshot: shot.path, ...analysis };
+  const state = { window: windowInfo(title), capturedWindow: { hwnd: shot.window.hwnd, ownerPid: shot.window.ownerPid }, screenshot: shot.path, ...analysis };
 
   // Pixels alone are weaker evidence about the dialog than they look (see
   // exportDialogLabels), so the labels get the last word whenever an accent box
@@ -490,15 +496,16 @@ function listVideos(dir) {
       .map((f) => {
         const p = path.join(dir, f);
         let size = 0;
-        let mtime = 0;
+        let mtime = 0, stamp = null;
         try {
-          const st = statSync(p);
-          size = st.size;
-          mtime = st.mtimeMs;
+          const st = statSync(p,{bigint:true});
+          size = Number(st.size);
+          mtime = Number(st.mtimeMs);
+          stamp = `${st.dev}:${st.ino}:${st.mtimeNs}:${st.ctimeNs}`;
         } catch {
           /* file vanished mid-scan */
         }
-        return { file: p, name: f, size, mtime, stamp: mtime };
+        return { file: p, name: f, size, mtime, stamp };
       });
   } catch {
     return [];
@@ -538,12 +545,17 @@ export async function runExport({
   const log = [];
 
   const state0 = uiState({ title });
+  const expectedWindow = stage === 'full' && outDir != null ? (state0.window ?? null) : undefined;
+  if (expectedWindow !== undefined) {
+    const { confirmDialogCapture } = await import('./export-dialog.mjs');
+    confirmDialogCapture(expectedWindow, state0.capturedWindow, state0.window);
+  }
   log.push({ step: "state", dialogOpen: state0.dialogOpen, player: state0.player });
 
   if (!state0.dialogOpen) {
     const btn = state0.toolbarExport;
     if (!btn) throw new Error("export button not found in the toolbar — is a project open?");
-    click({ title, x: btn.cx, y: btn.cy });
+    click({ title, x: btn.cx, y: btn.cy, expectedWindow });
     log.push({ step: "click-toolbar", at: { x: btn.cx, y: btn.cy } });
     await sleep(settleMs);
   }
@@ -564,15 +576,21 @@ export async function runExport({
   // says which folder was used and whether it was the one asked for.
   const normal = (p) => String(p).replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
   const { dialogOutDir, parseDialogDir } = await import("./export-dialog.mjs");
-  const dialogDir = dialogOutDir({ title });
+  const dialogDir = dialogOutDir({ title, expectedWindow });
   const watchDir = dialogDir ?? outDir ?? DEFAULT_OUT_DIR;
   const asked = outDir ?? null;
-  const mismatch = asked !== null && normal(asked) !== normal(watchDir);
+  const mismatch = asked !== null && (!dialogDir || normal(asked) !== normal(dialogDir));
+  if (stage === 'full' && asked !== null && !dialogDir) {
+    return { ok:false, clicked:false, code:'DESTINATION_UNCONFIRMED', outDir:null,
+      outDirAsked:asked, outDirMismatch:true, outDirSource:'unconfirmed', log,
+      error:'Studio did not show a readable full destination. Select a shorter existing local folder in Studio and retry with that outDir.' };
+  }
+  const destination = stage === 'full' && asked !== null ? confirmDestination(asked, dialogDir) : null;
   const before = new Map(listVideos(watchDir).map(v => [v.name, v]));
   log.push({
     step: "outdir",
-    dir: watchDir,
-    source: dialogDir ? "dialog" : "argument",
+    dir: dialogDir,
+    source: dialogDir ? "dialog" : "unconfirmed",
     asked,
     mismatch,
   });
@@ -598,7 +616,7 @@ export async function runExport({
   if (verify) {
     try {
       const { readDialog } = await import("./export-dialog.mjs");
-      const d = readDialog({ title });
+      const d = readDialog({ title, expectedWindow });
       promised = d.ok
         ? Object.fromEntries(Object.entries(d.fields ?? {}).map(([k, v]) => [k, v?.value ?? null]))
         : null;
@@ -614,9 +632,9 @@ export async function runExport({
       stage,
       dialogOpen: true,
       clicked: false,
-      outDir: watchDir,
+      outDir: dialogDir,
       outDirAsked: asked,
-      outDirSource: dialogDir ? "dialog" : "argument",
+      outDirSource: dialogDir ? "dialog" : "unconfirmed",
       outDirMismatch: mismatch,
       settings: applied,
       verify: verify ? { ok: null, skipped: "stage=dialog produces no file" } : null,
@@ -627,16 +645,30 @@ export async function runExport({
   if (verify && !promised) return { ok:false, clicked:false, code:'SETTINGS_UNCONFIRMED',
     error:'Cannot read the export settings. Check the dialog language and visibility before retrying.', log };
   const crashCheck = verify ? monitorExporter() : null;
-  const btn = confirmedExportButton(uiState({ title }));
+  const readyState = uiState({ title });
+  const btn = confirmedExportButton(readyState);
   if (plan && (!dialogDir || mismatch || !promised || normal(parseDialogDir(promised.Pfad)) !== normal(dialogDir)))
     throw Error("finalize requires a confirmed matching dialog folder and settings");
   if (plan && settings?.Dateiname && settings.Dateiname !== promised.Dateiname)
     throw Error('Export filename readback differs from request; export not started');
   const observe = plan ? await watchFinalSource(dialogDir, promised.Dateiname, plan.output) : null;
-  click({ title, x: btn.cx, y: btn.cy });
+  let expectedFile;
+  if (destination !== null) {
+    if (verify) confirmDestination(asked, parseDialogDir(promised.Pfad), destination);
+    const { readDialog } = await import('./export-dialog.mjs');
+    const { fields } = readDialog({title, expectedWindow});
+    confirmDestination(asked, parseDialogDir(fields.Pfad?.value), destination);
+    const live = uiState({title});
+    confirmExportWindow(state0,state1,readyState,live);
+    confirmDestination(asked, dialogDir, destination);
+    const name = fields.Dateiname?.value;
+    if (verify && name !== promised.Dateiname) throw Error('Export filename changed; export not started');
+    expectedFile = confirmNewVideo(watchDir, name, settings?.Dateiname);
+  }
+  click({ title, x: btn.cx, y: btn.cy, expectedWindow: destination !== null ? readyState.window : undefined });
   log.push({ step: "click-dialog", at: { x: btn.cx, y: btn.cy } });
 
-  return waitForExportResult({ watchDir, before, dialogDir, asked, mismatch, applied, verify, promised,
+  return waitForExportResult({ watchDir, destination, expectedFile, before, dialogDir, asked, mismatch, applied, verify, promised,
     plan, observe, log, timeoutMs, pollMs, stableFor, minBytes, crashCheck });
 }
 
@@ -666,13 +698,33 @@ function monitorExporter() {
 }
 
 // File-only phase, also usable for offline acceptance with an isolated export folder.
-export async function waitForExportResult({ watchDir, before, dialogDir, asked, mismatch, applied, verify, promised,
+export async function waitForExportResult({ watchDir, destination, expectedFile, before, dialogDir, asked, mismatch, applied, verify, promised,
   plan, observe, log, timeoutMs, pollMs, stableFor, minBytes, crashCheck }) {
+  // The click has already happened. Refuse attribution, never suggest a retry.
+  const unsafe = {ok:false, stage:'full', code:'DESTINATION_CHANGED', log,
+    error:'Export destination changed or output is unsafe. Check Studio before starting another export.'};
+  // Growth is normal, replacing the confirmed file under the same name is not.
+  let outputIdentity;
+  function trusted(file) {
+    if (destination == null) return true;
+    try {
+      confirmDestination(asked, watchDir, destination);
+      if (!file) return true;
+      if (expectedFile && path.relative(expectedFile,file)) return false;
+      if (path.relative(watchDir, path.dirname(file))) return false;
+      const st = lstatSync(file,{bigint:true});
+      if (!st.isFile() || st.nlink !== 1n) return false;
+      const identity = `${st.dev}:${st.ino}`;
+      outputIdentity ??= identity;
+      return identity === outputIdentity;
+    } catch { return false; }
+  }
   const deadline = Date.now() + timeoutMs;
   let nextCheck = 0;
   let candidate = null;
   let lastSize = -1;
   let stable = 0;
+  let truncation;
   while (Date.now() < deadline) {
     await sleep(pollMs);
     if (crashCheck && Date.now() >= nextCheck) {
@@ -688,6 +740,7 @@ export async function waitForExportResult({ watchDir, before, dialogDir, asked, 
       if (typeof prev === 'number') return prev !== v.size;
       return !prev || prev.size !== v.size || prev.stamp !== v.stamp;
     };
+    if (!trusted()) return unsafe;
     const fresh = observe ? observe() : listVideos(watchDir).filter(changed);
     if (candidate && !fresh.length) return { ok:false, code:'OUTPUT_DISAPPEARED', error:'Export disappeared during monitoring', log };
     if (fresh.length > 1 || (candidate && fresh.length && candidate.file !== fresh[0].file)) {
@@ -695,19 +748,27 @@ export async function waitForExportResult({ watchDir, before, dialogDir, asked, 
     }
     if (fresh.length) {
       const newest = fresh.sort((a, b) => b.mtime - a.mtime)[0];
+      if (!trusted(newest.file)) return unsafe;
       if (candidate && candidate.file === newest.file) {
         if (newest.size === lastSize && newest.stamp === candidate.stamp) stable++;
-        else stable = 0;
+        else { stable = 0; truncation = null; }
         lastSize = newest.size;
         candidate = newest;
         if (stable >= stableFor && newest.size >= minBytes) {
+          const boxes = inspectBoxes(newest.file);
+          truncation = boxes.truncation;
+          if (truncation) {
+            if (stable === stableFor) log.push({ step:'waiting-for-container', size:newest.size, truncation });
+            continue;
+          }
+          if (boxes.fragmented) return { ok:false, stage:'full', file:newest.file, size:newest.size, log,
+            code:'EXPECTED_LENGTH_REQUIRED', error:'Use studio_ui_wait_export with verify.frames or verify.duration on this file. Do not start another export.' };
           const media = verify ? (await import("./export-verify.mjs")).probeMedia(newest.file, { retries: 0 }) : null;
           if (verify && !media) {
             if (stable === stableFor) log.push({ step: "waiting-for-container", size: newest.size });
 
             continue;
           }
-          log.push({ step: "done", file: newest.file, size: newest.size });
           const reply = {
             ok: true,
             stage: "full",
@@ -736,13 +797,22 @@ export async function waitForExportResult({ watchDir, before, dialogDir, asked, 
               reply.code = reply.verify.ok === null ? 'SETTINGS_UNCONFIRMED' : reply.verify.ok === false ? 'SETTINGS_MISMATCH' : 'COVERAGE_FAILED';
               reply.error = "Export verification failed or incomplete";
             }
+            if (!trusted()) return unsafe;
             if (!observe) {
-              const now = listVideos(watchDir).filter(changed);
-              if (now.length !== 1 || now[0].file !== newest.file || now[0].size !== newest.size || now[0].stamp !== newest.stamp)
-                return { ...reply, ok:false, code:'OUTPUT_CHANGED', error:'Output changed during verification. Check the file again.' };
+              const all = listVideos(watchDir), now = all.filter(changed);
+              if (now.length !== 1 || now[0].file !== newest.file || now[0].size !== newest.size || now[0].stamp !== newest.stamp) {
+                const current = all.find(v=>v.file === newest.file);
+                const size = current?.stamp ? current.size : null;
+                log.push({step:'output-changed',sizeBefore:newest.size,size});
+                const {coverage, ...base} = reply;
+                return { ...base, ok:false, verify:null, sizeBefore:newest.size, size, code:'OUTPUT_CHANGED',
+                  error:'Output changed during verification. Check the settled file without restarting the export.' };
+              }
             }
             log.push({ step: "verify", ok: reply.verify.ok, checks: reply.verify.checks });
           }
+          if (!trusted(newest.file)) return unsafe;
+          log.push({ step: "done", file: newest.file, size: newest.size });
           return plan ? finalizeVerified(reply, plan, candidate, observe) : reply;
         }
         if (stable === stableFor) {
@@ -757,6 +827,8 @@ export async function waitForExportResult({ watchDir, before, dialogDir, asked, 
     }
   }
 
+  if (truncation) return { ok:false, stage:'full', file:candidate.file, size:candidate.size, log,
+    code:'OUTPUT_TRUNCATED', truncation, outDir:watchDir, error:'Container box extends beyond EOF. Check the queue before retrying.' };
   if (verify && candidate && stable >= stableFor && candidate.size >= minBytes) {
     return {ok:false,stage:'full',file:candidate.file,size:candidate.size,log,
       error:'Export timeout: container unreadable by ffprobe. Check Studio export history before retrying.',
@@ -765,6 +837,17 @@ export async function waitForExportResult({ watchDir, before, dialogDir, asked, 
   return { ok:false, stage:'full', file:candidate?.file, size:candidate?.size, outDir:watchDir, log,
     code: !candidate ? 'NO_OUTPUT' : candidate.size < minBytes ? 'OUTPUT_TOO_SMALL' : 'OUTPUT_UNSTABLE',
     error:'No complete export before timeout. Check the Studio queue and destination before retrying; do not start a duplicate job.' };
+}
+
+export function confirmExportWindow(initial, dialog, ready, live) {
+  const a = confirmedExportButton(ready), b = confirmedExportButton(live);
+  const {hwnd, ownerPid} = live.window ?? {};
+  const same = w => w?.hwnd === hwnd && w?.ownerPid === ownerPid;
+  if (![hwnd,ownerPid].every(n=>Number.isSafeInteger(n) && n>0) ||
+      ![initial,dialog,ready,live].every(s=>same(s.window) && same(s.capturedWindow)) ||
+      ![dialog,ready,live].every(s=>s.dialogOpen === true && s.dialogCheck === 'labels') ||
+      a.cx !== b.cx || a.cy !== b.cy)
+    throw Error('Export window or confirmation changed; export not started');
 }
 
 export function confirmedExportButton({ dialogOpen, dialogExport }) {
@@ -777,28 +860,100 @@ export function confirmedExportButton({ dialogOpen, dialogExport }) {
 /** Wait for a specific file (or the newest new file) to reach a stable size. */
 export async function waitForExport({
   file,
+  verify,
   outDir = DEFAULT_OUT_DIR,
   timeoutMs = 15 * 60 * 1000,
   pollMs = 2000,
   stableFor = 3,
 } = {}) {
   const deadline = Date.now() + timeoutMs;
-  let lastSize = -1;
-  let stable = 0;
-  let target = file ?? null;
+  const before = new Map(file ? [] : listVideos(outDir).map(v => [v.file, v]));
+  const changed = () => listVideos(outDir).filter(v => {
+    const old = before.get(v.file);
+    return !old || v.size !== old.size || v.stamp !== old.stamp;
+  });
+  const fail = code => ({ ok: false, code, file: target, size: last?.size,
+    error: 'Check the destination and Studio queue before retrying. No export was started.' });
+  let target = file ?? null, last, stable = 0, code = 'NO_OUTPUT';
+  let truncation, pending;
+  const { probeMedia } = await import('./export-verify.mjs');
   while (Date.now() < deadline) {
-    await sleep(pollMs);
-    if (!target) {
-      const newest = listVideos(outDir).sort((a, b) => b.mtime - a.mtime)[0];
-      if (newest) target = newest.file;
-      else continue;
+    await sleep(Math.min(pollMs, deadline - Date.now()));
+    if (!file) {
+      const found = changed();
+      if (found.length > 1 || (target && found.length && found[0].file !== target)) return fail('AMBIGUOUS_OUTPUT');
+      if (!found.length) { last = undefined; stable = 0; code = 'NO_OUTPUT'; continue; }
+      target = found[0].file;
     }
-    if (!existsSync(target)) continue;
-    const size = statSync(target).size;
-    if (size === lastSize && size > 0) stable++;
-    else stable = 0;
-    lastSize = size;
-    if (stable >= stableFor) return { ok: true, file: target, size };
+    const current = statSync(target, { throwIfNoEntry: false });
+    if (!current?.isFile()) { last = undefined; stable = 0; code = 'NO_OUTPUT'; continue; }
+    stable = current.size === last?.size && current.mtimeMs === last.mtimeMs &&
+      current.ino === last.ino && current.ctimeMs === last.ctimeMs ? stable + 1 : 0;
+    last = current;
+    if (!stable) pending = undefined;
+    // Do not decode the same incomplete prefix on every poll.
+    if (pending) continue;
+    if (current.size < 65536) { code = 'OUTPUT_TOO_SMALL'; continue; }
+    if (stable < stableFor) { code = 'OUTPUT_UNSTABLE'; continue; }
+    const boxes = inspectBoxes(target);
+    truncation = boxes.truncation;
+    if (truncation) { code = 'OUTPUT_TRUNCATED'; continue; }
+    if (boxes.fragmented && verify?.frames == null && verify?.duration == null)
+      return { ...fail('EXPECTED_LENGTH_REQUIRED'), error:'A fragment can decode independently. Provide verify.frames or verify.duration in seconds.' };
+    if (code === 'OUTPUT_TRUNCATED') code = 'VERIFY_TIMEOUT';
+    const left = deadline - Date.now();
+    if (left <= 0) break;
+    let verification;
+    const changedOutput = () => {
+      let after;
+      try { after = statSync(target, { throwIfNoEntry:false }); } catch { /* cannot confirm identity */ }
+      if (verification?.code !== 'OUTPUT_CHANGED' && after?.isFile() && after.size === current.size &&
+          after.mtimeMs === current.mtimeMs && after.ino === current.ino && after.ctimeMs === current.ctimeMs) {
+        // A failed decode is no more attributable than a successful one if
+        // a second candidate appeared after the last directory poll.
+        if (!file) {
+          const found = changed();
+          if (found.length !== 1 || found[0].file !== target) return fail('AMBIGUOUS_OUTPUT');
+        }
+        return null;
+      }
+      return { ...fail('OUTPUT_CHANGED'), sizeBefore: current.size, size: after?.isFile() ? after.size : null,
+        error: 'Output changed or became inaccessible. Recheck the settled file without restarting the export.',
+        ...(verification?.code === 'OUTPUT_CHANGED' && { verification }) };
+    };
+    if (verify != null) {
+      const { verifyOutput, verifySchema } = await import('./reliability.mjs');
+      const absolute = path.resolve(target);
+      if (!verifySchema.file.safeParse(absolute).success) return fail('NOT_LOCAL');
+      const timeoutMs = Math.min(7200000, deadline - Date.now());
+      if (timeoutMs <= 0) return fail('VERIFY_TIMEOUT');
+      verification = await verifyOutput({ ...verify, file:absolute, decode:true, timeoutMs });
+      const stale = changedOutput();
+      if (stale) return stale;
+      if (boxes.fragmented && verification.code === 'OUTPUT_MISMATCH' &&
+          verification.failures.every(key => (key === 'frames' && verification.decodedFrames < verify.frames) ||
+            (key === 'duration' && verification.media.duration < verify.duration))) {
+        pending = verification;
+        code = 'OUTPUT_SHORT';
+        continue;
+      }
+      if (verification.code !== 'UNREADABLE_VIDEO' && !verification.ok)
+        return { ...fail(verification.code), verification };
+    }
+    const media = verification ? verification.media : probeMedia(path.resolve(target), { retries: 0, timeout: Math.min(left, 10000) });
+    if (!verification) {
+      const stale = changedOutput();
+      if (stale) return stale;
+    }
+    if (!media?.codec || !(media.width > 0 && media.height > 0 && media.duration > 0)) {
+      code = 'EXPORT_UNREADABLE'; continue;
+    }
+
+    if (Date.now() >= deadline) return fail('VERIFY_TIMEOUT');
+    return { ok: true, file: target, size: current.size, media, decoded: !!verification,
+      ...(verification && {decodedFrames:verification.decodedFrames}) };
   }
-  throw new Error(`no stable export file within ${Math.round(timeoutMs / 1000)}s`);
+  if (code === 'OUTPUT_SHORT') return { ...fail(code), verification:pending,
+    expected:{frames:verify.frames, duration:verify.duration} };
+  return code === 'OUTPUT_TRUNCATED' ? { ...fail(code), truncation } : fail(code);
 }

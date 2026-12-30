@@ -41,7 +41,7 @@ import path from "node:path";
  */
 let mediaCardIndex = null;
 
-function mediaCardsFile() {
+export function mediaCardsFile() {
   const config = process.env.INSTA360_STUDIO_CONFIG ?? path.join(os.homedir(), "AppData", "Local", "Insta360", "Insta360 Studio");
   return path.join(config, "workspace", "media_card", "local", "media_cards.json");
 }

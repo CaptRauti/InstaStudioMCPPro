@@ -1,0 +1,29 @@
+name: macOS package smoke
+on:
+  push:
+    branches: ['release/dual-230']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install FFmpeg if needed
+        run: command -v ffmpeg || brew install ffmpeg
+      - name: Verify and exercise the distributed ZIP
+        run: |
+          cd releases/macOS
+          shasum -a 256 -c InstaStudioMCPPro-macOS-2.3.0-rc.1.zip.sha256
+          unzip -q InstaStudioMCPPro-macOS-2.3.0-rc.1.zip -d "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/InstaStudioMCPPro-macOS-2.3.0-rc.1"
+          uname -sm
+          bash setup.command

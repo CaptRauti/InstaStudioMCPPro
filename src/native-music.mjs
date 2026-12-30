@@ -72,7 +72,7 @@ const mixSchema = z.object({
 }).strict().refine(nonempty, 'Empty mix');
 
 // Only existing native fields; keep the other edge when changing one fade.
-function applyControls(c, settings, length, kind) {
+export function applyControls(c, settings, length, kind) {
   const a = c.audio_setting;
   if (a?.audioDetached !== false || (kind === 'video' && (c.type !== 1 || a.supportAudio !== true || measuredDoubleSpeed(c))))
     throw Error('Unsupported or detached audio');

@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { newProjectFrom, readProject, writeProject, relayout, repointDeepTrack } from './project.mjs';
 import { addKeyframe, keyframeNodes, toRadians } from './keyframes.mjs';
@@ -9,7 +9,8 @@ import { checkProject } from './preflight.mjs';
 const absolute = z.string().refine(p => isAbsolute(p) && !p.includes('\0'), 'Expected absolute path');
 export const draftSchema = z.object({
   planFile:absolute, viewsFile:absolute, flatTemplate:absolute, sphericalTemplate:absolute,
-  output:absolute, hardCuts:z.boolean().default(false)
+  output:absolute, hardCuts:z.boolean().default(false),
+  uniqueNames:z.boolean().optional().describe('Append a fresh run identifier to Tour/Reel and their tracking paths. Does not isolate Studio preferences or register projects.')
 }).strict();
 const frame = z.number().int().nonnegative().safe();
 const length = z.number().int().positive().safe();
@@ -38,7 +39,7 @@ export async function createDraft(args) {
 }
 
 // Only create new directories. Never modify a source project or registry.
-export async function nativeDraft({plan, views, flatTemplate, sphericalTemplate, output, hardCuts=false}) {
+export async function nativeDraft({plan, views, flatTemplate, sphericalTemplate, output, hardCuts=false, uniqueNames=false}) {
   plan=planSchema.parse(plan);
   const selected=new Map(), aspects=new Set();
   for (const v of selectedSchema.parse(views)) {
@@ -72,7 +73,7 @@ export async function nativeDraft({plan, views, flatTemplate, sphericalTemplate,
   if (useFold && !asset) throw Error('Transition not installed');
   const root = await mkdtemp(join(resolve(output),'StudioDraft-'));
   try {
-    return await build({root,plan,flat,sphere,video,selected,hardCuts,asset});
+    return await build({root,plan,flat,sphere,video,selected,hardCuts,asset,uniqueNames});
   } catch (error) {
     await rm(root,{recursive:true,force:true});
     throw error;
@@ -95,10 +96,11 @@ export function checkDraftReadback(saved,file) {
   return check;
 }
 
-async function build({root,plan,flat,sphere,video,selected,hardCuts,asset}) {
+async function build({root,plan,flat,sphere,video,selected,hardCuts,asset,uniqueNames}) {
   const reports=[];
   for (const t of plan.timelines) {
-    const name=t.aspect==='16:9'?'Tour':'Reel', dir=join(root,name);
+    const name=(t.aspect==='16:9'?'Tour':'Reel')+(uniqueNames ? '-'+basename(root).slice('StudioDraft-'.length) : '');
+    const dir=join(root,name);
     await mkdir(dir);
     const opts={name,projectPath:dir,fps:30,aspectRatio:t.aspect};
     const data=newProjectFrom(flat,{...opts,sources:[]});
@@ -106,6 +108,8 @@ async function build({root,plan,flat,sphere,video,selected,hardCuts,asset}) {
     for (const s of t.clips) {
       const dual=/\.insv$/i.test(s.url);
       const c=video(newProjectFrom(dual?sphere:flat,{...opts,sources:[s.url]})).clips[0];
+      // The template's split-clip source is not part of this new test timeline.
+      if (uniqueNames) c.srcId='';
       const max=c.sourceFrames-s.frames;
       if (!(max>=0) || s.sourceIn>=c.sourceFrames || s.sourceOut>c.sourceFrames+1) throw Error('Insufficient footage: '+s.url);
       const start=Math.min(max,Math.max(0,Math.round((s.sourceIn+s.sourceOut-s.frames)/2)));

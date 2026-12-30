@@ -86,6 +86,9 @@ import {
 import { addKeyframe, hasKeyframes, listKeyframes, removeKeyframe, toDegrees, toRadians, transitionNodes } from "./keyframes.mjs";
 import { clipOrder, readTransitionManifest, removeTransition, scanTransitionAssets, setTransition, transitionRoot, transitionState } from "./transitions.mjs";
 import { checkProject, RULES, UNVERIFIABLE } from "./preflight.mjs";
+import { auditScratch } from './scratch-audit.mjs';
+import { forkSchema, forkDraft } from './scratch-fork.mjs';
+import { bakeSchema, bakeDeepTrack } from './deeptrack-bake.mjs';
 import { clearFilter, filterRoot, filterState, readFilterManifest, scanInstalledFilters, setFilter } from "./filters.mjs";
 import {
   buildSourceGroup as buildThumbnailSourceGroup,
@@ -117,6 +120,7 @@ import {
 } from "./ui.mjs";
 import { studioDataRoot } from "./assets.mjs";
 import { studioDir, studioExe, studioInfo } from "./studio-path.mjs";
+import { openMedia } from './open-media.mjs';
 import { listCrashDumps } from "./logs.mjs";
 import { findText, ocrImage } from "./ocr.mjs";
 import {
@@ -147,11 +151,18 @@ const projectSearchRoot = () => process.env.INSTA360_PROJECT_ROOT || studioDataR
 const server = new McpServer({
   name: "insta360-studio-mcp-pro",
   title: "Insta Studio MCP Pro",
-  version: "2.3.0",
+  version: "2.3.0-rc.1",
 });
+
+import { inspectProfile } from './media-profile.mjs';
+import { dashboardInventory } from './dashboard.mjs';
+import { gpxCoverage } from './gpx.mjs';
+import { capabilities, featureMatrix, projectEvidence, sessionSnapshot, tracking } from './capabilities.mjs';
+const registeredNames = new Set();
 
 /** Wrap a handler so thrown errors become MCP tool errors, not crashes. */
 function tool(name, config, handler) {
+  registeredNames.add(name);
 
   server.registerTool(name, config, async (args) => {
     try {
@@ -198,7 +209,7 @@ tool('studio_preflight', {
 }, preflight);
 
 tool('studio_verify_export', {
-  description: 'Check an existing trusted local video. Decode first video and optional first audio by default. Supply expected width, height, fps, duration (seconds), frames or requireAudio. decode=false checks metadata only unless frames is set.',
+  description: 'Check an existing trusted local video. Decode first video and optional first audio by default. Supply expected width, height, fps, duration (seconds), frames or requireAudio. Fragmented MP4 requires frames or duration. decode=false checks metadata only unless frames is set.',
   inputSchema: verifySchema,
 }, verifyOutput);
 
@@ -376,6 +387,48 @@ tool(
   }),
 );
 
+tool('studio_media_profile', {
+  description: 'Inspect saved JSON .insprj settings, shared Deep Track references and Auto Frame source length. Optional directionLock and stitching are previews unless outputRoot is supplied. New offline files retain references; no Studio import or render.',
+  inputSchema: { file: z.string(), index: z.number().int().nonnegative().optional(),
+    directionLock: z.boolean().optional(), stitching: z.enum(['ai', 'optical']).optional(),
+    localizeEmptyTracking: z.boolean().optional().describe('Redirect only an empty Deep Track save_path into the new offline copy. Requires outputRoot. Does not isolate the Studio index.'),
+    outputRoot: z.string().optional().describe('Existing absolute scratch directory outside Studio projects') },
+}, inspectProfile);
+
+tool('studio_feature_matrix', {
+  description: 'List selected MCP routes and their limits. Registration does not imply live eligibility.',
+  inputSchema: {},
+}, () => featureMatrix(registeredNames));
+
+tool('studio_session_state', {
+  description: 'Read Studio window and export dialog signals without returning screenshots or paths.',
+  inputSchema: {},
+}, () => sessionSnapshot(uiState()));
+
+tool('studio_capabilities', {
+  description: 'Read server routes, media write limits, saved .insproj evidence or video stream properties. Optional gpx compares track timing with file using explicit zoned videoStart; positive offsetMs shifts points later. No import.',
+  inputSchema: { path: z.string().optional(), file: z.string().optional(),
+    gpx: z.object({ file:z.string(), videoStart:z.string().max(40), offsetMs:z.number().int().min(-86400000).max(86400000).optional(),
+      window:z.object({fromMs:z.number().nonnegative(),toMs:z.number().positive().optional()}).strict().optional().describe('Half-open source interval in milliseconds, toMs defaults to measured video end. Preview times remain source-relative.'),
+      profile:z.boolean().optional().describe('Estimate horizontal speed and elevation on unambiguous video intervals; preview first 64.'),
+      maxGapMs:z.number().int().min(1).max(3600000).optional() }).strict().optional() },
+}, async ({ path, file, gpx }) => {
+  const media = file === undefined ? null : await cameraSummary({ file });
+  return { ...capabilities(registeredNames), media,
+    project: path === undefined ? null : projectEvidence(await readProject(path)),
+    ...(gpx ? {telemetry:gpxCoverage(gpx,media?.observed?.duration)} : {}) };
+});
+
+tool('studio_deeptrack_bake', {
+  description: 'Convert a detached 50 fps Media .insprj and matching type-1 deeptrack.db to standalone editable view keys. Optional range {sourceIn,sourceOut (exclusive),timelineStart} maps local keys to source and timeline frames at 50 fps. Use yawDegrees, fovDegrees OR framing [{frame,yaw,tilt,fov}] from local first to last frame (offset angles, absolute FOV in degrees). Optional step and linear toleranceDegrees. No launch, analysis or video output.',
+  inputSchema: bakeSchema.shape,
+}, bakeDeepTrack);
+
+tool('studio_deeptrack_read', {
+  description: 'Read saved tracking counts and first 20 raw segments per clip. Auto-cut is not proof of manual tracking. Null means missing or unknown. No live progress.',
+  inputSchema: { path: z.string(), offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(200).optional() },
+}, async ({ path, offset, limit }) => tracking(await readProject(path), offset, limit));
+
 tool('studio_camera_caps', {
   description: 'Inspect first video stream properties with file (absolute local video path). Optional INSTA360_CAMERA_PROFILE supplies operator-defined FOV rules; not manufacturer limits. A null validation is inconclusive.',
   inputSchema: cameraSchema,
@@ -516,6 +569,11 @@ tool("studio_music_draft", {
   inputSchema: musicDraftSchema.shape,
 }, createMusicDraft);
 
+tool('studio_scratch_fork', {
+  description: 'Offline only: duplicate an audited single video track and its media into a fresh temp workspace. Optional keep (subset of original IDs), order (all retained IDs), range {start,end exclusive} and passages [{start,end,retainPercent,fadeIn,fadeOut}] in reordered frames. Passages cover whole clips, replace internal fades with zero and scale camera levels. Per-clip trim {start,end exclusive} in original local frames before ordering (supply trim.boundaries [{frame,pan,tilt,fov,distance}] only for missing start and end-1 keys in pre-trim frames, degrees, no sweep/route), yawSweep {from,to} in offset degrees OR route [{frame,pan,tilt,fov,distance}] absolute degrees on existing post-trim key times including first/last (stabilized 16:9 INSV), camera audio (volume 0–100, native integer fades), denoise, manual grade (reset zeroes sliders before values), direction lock. Media sidecar profiles by exact source path. No import, launch or export.',
+  inputSchema: {...forkSchema.shape,transitions:forkSchema.shape.transitions.describe('Original prevClip/nextClip IDs adjacent after recut, installed resourceId, frames 6–60. Payload copied to scratch, not rendered.')},
+}, forkDraft);
+
 tool("studio_native_music", {
   description: "Read-only inspection of timeline audio tracks and music references. No edits.",
   inputSchema: musicSchema.shape,
@@ -622,9 +680,13 @@ tool("studio_portrait_render", {
 });
 
 tool("studio_effect_library", {
-  description: "List local video effects or sticker animations for PNG layers (animation.in/out or period using name and ms). Ready means files present, not render verified.",
-  inputSchema: { previews: z.boolean().optional(),stickers:z.boolean().optional() },
-}, args=>args.stickers?{animations:stickerLibrary()}:effectLibrary(args));
+  description: "List local video effects, sticker animations or dashboard resources (dashboards:true, Python). Files do not prove selection or rendering.",
+  inputSchema: { previews: z.boolean().optional(),stickers:z.boolean().optional(), dashboards:z.boolean().optional() },
+}, args=>{
+  if (args.dashboards && (args.stickers || args.previews)) throw Error('Use dashboards separately');
+  if (args.dashboards) return dashboardInventory();
+  return args.stickers ? {animations:stickerLibrary()} : effectLibrary(args);
+});
 
 tool("studio_creative_director", {
   description: "Make a separate offline draft using transitions, LUTs and optional music fades from one hard-cut 30 fps 9:16 or 16:9 flat timeline. Portrait presets place native video FX by clip index; effects:[] disables, or specify ordered 90-frame effects by id and startFrame. Optional title/outro on portrait. No registration.",
@@ -1063,10 +1125,18 @@ tool(
       path: z.string().optional().describe("Absolute path to the .insproj file"),
       paths: z.boolean().optional().describe("Also compare against startup.ini [preference] paths (default true)"),
       rules: z.boolean().optional().describe("Return the rule catalogue instead of checking a project"),
+      scratch: z.object({root:z.string(), output:z.string(), sidecars:z.array(z.string()).min(1).max(32),
+        compare:z.object({path:z.string(),root:z.string(),output:z.string(),sidecars:z.array(z.string()).min(1).max(32),
+          sourceIndex:z.number().int().min(0).max(31), profile:z.enum(['directionOn','directionOff','ai','optical'])}).strict().optional()
+      }).strict().optional().describe('Read-only scratch audit instead of regular preflight. Optional compare: independent clone with exactly one Media profile change, zero-based album index. Never authorizes native use.'),
       minSeverity: z.enum(["error", "warning"]).optional().describe("Only report findings at this level or above (default warning = all)"),
     },
   },
-  async ({ path: projectPath, paths = true, rules = false, minSeverity = "warning" }) => {
+  async ({ path: projectPath, paths = true, rules = false, minSeverity = "warning", scratch }) => {
+    if (scratch) {
+      if (rules || !projectPath) throw Error('scratch requires path and excludes rules');
+      return auditScratch(projectPath, scratch);
+    }
     if (rules) {
       return {
         rules: RULES.map((r) => ({ ...r, checkable: true })),
@@ -1348,8 +1418,9 @@ tool(
       "(field numbers 1/2/3 per the live descriptor). Measured live 2026-12-10: every point gets its own " +
       "stream reply, the service writes seek_<ms>.jpg under `thumbalPath` and the field echo matches the " +
       "request; `clipId` made no difference for a single-source group (two identical requests differing " +
-      "only in clipId produced byte-identical files). One request per call — do not loop it. Requires the " +
-      "service to know the source (it writes only where its own folder for that source exists).",
+      "only in clipId produced byte-identical files). One request per call — do not loop it. Use taskType=2; " +
+      "taskType=1 was rejected (gRPC status 3). An existing empty scratch thumbalPath worked with unindexed copies. " +
+      "Do not compare seek and cover images as if they were the same render.",
     inputSchema: {
       files: z.array(z.string()).min(1).describe("Absolute paths of the source files (the SourceGroup, descriptor field 2)"),
       width: z.number().int().optional(),
@@ -1394,8 +1465,11 @@ tool(
     description:
       "SendCoverRequest (the RPC 6.1.1 added, unary; same ThumbnailRequest message as studio_thumbnail_request). " +
       "Measured live 2026-12-10 with taskType left unset: the service writes simple_cover_v2.jpg into its folder " +
-      "for the source; with taskType=1 it answers clip_0_cover.jpg. Needs `thumbalPath` (its folder for the " +
-      "source) or it answers 'empty thumbnail path'; the source must be one the service knows.",
+      "for the source; with taskType=1 it answers clip_0_cover.jpg. Use an existing dedicated thumbalPath; " +
+      "taskType=2 was rejected (gRPC status 3). On a flat Luna HEVC clip, all five taskType=1 covers " +
+      "matched the preceding video keyframe even with onlyUseKeyframe=false. Echoed timestamps and " +
+      "frame indices do not prove frame accuracy. Use studio_timeline_thumbnails for timed " +
+      "source previews. A cover is not a timeline-render reference.",
     inputSchema: {
       files: z.array(z.string()).min(1).describe("Absolute paths of the source files"),
       width: z.number().int().optional(),
@@ -1405,6 +1479,7 @@ tool(
       onlyUseKeyframe: z.boolean().optional(),
       taskPriority: z.number().int().optional(),
       clipId: z.number().int().optional(),
+      frameIndex: z.number().int().nonnegative().optional(),
       frameTimeMs: z.number().int().optional(),
       isCloud: z.boolean().optional(),
       mediaId: z.string().optional(),
@@ -1504,7 +1579,7 @@ tool(
       ...state,
       hint: state.player.likelyEmpty
         ? "Player looks empty — open or import a clip before exporting."
-        : "Player has content — an export should work.",
+        : "Nonblank preview region; library thumbnails can look the same. Media identity and export readiness are unverified.",
     };
   },
 );
@@ -1605,7 +1680,7 @@ tool(
         .describe(
           "Folder you expect the file in (default: the folder the export dialog shows). The dialog's own " +
             '"Pfad" decides where it actually lands -- that field is a folder picker and is never retyped -- so ' +
-            "the dialog wins when the two disagree; the reply reports outDir, outDirSource and outDirMismatch.",
+            "full export with explicit outDir requires a confirmed matching local folder and an unused, readable MP4/MOV/MKV filename. Dialog-only reports outDirMismatch.",
         ),
       stage: z
         .enum(["dialog", "full"])
@@ -1644,16 +1719,16 @@ tool(
 tool(
   "studio_ui_wait_export",
   {
-    description: "Wait until a file in the output folder reaches a stable size, then return its path and size.",
+    description: "Recover an explicit video or watch for one new/changed output. Requires stable metadata, 64 KiB and readable video. Waits for incomplete MP4 boxes (OUTPUT_TRUNCATED on timeout). Use verify for decode. Fragmented MP4 requires verify.frames or verify.duration in seconds; waits on length shortfall (OUTPUT_SHORT on timeout). Does not launch or retry exports.",
     inputSchema: {
-      file: z.string().optional().describe("Explicit file to watch; omit to watch the newest video in outDir"),
+      file: z.string().min(1).optional().describe("Explicit file (may already exist); otherwise watch only changes since call start"),
+      verify: z.object(verifySchema).omit({file:true,timeoutMs:true,decode:true}).strict().optional().describe('Trusted local video only: {} requires full decode; optionally specify expected video and audio properties.'),
       outDir: z.string().optional(),
-      timeoutMs: z.number().int().optional(),
-      pollMs: z.number().int().optional(),
+      timeoutMs: z.number().int().positive().optional(),
+      pollMs: z.number().int().positive().optional(),
     },
   },
-  async ({ file, outDir = DEFAULT_OUT_DIR, timeoutMs = 900000, pollMs = 2000 }) =>
-    waitForExport({ file, outDir, timeoutMs, pollMs }),
+  async args => waitForExport(args),
 );
 
 tool(
@@ -1661,20 +1736,17 @@ tool(
   {
     description:
       "Open a media file (.insv/.mp4) or project (.insproj) in Insta360 Studio by launching the app with that path. " +
-      "Use this when studio_ui_state reports an empty player.",
+      "Launch is not load confirmation. waitForLoad checks the player and target; observeOnly checks without launching.",
     inputSchema: {
       file: z.string().describe("Absolute path to the media or project file"),
+      waitForLoad: z.boolean().optional(),
+      observeOnly: z.boolean().optional().describe('Wait without launching or sending input'),
+      libraryCheckOnly: z.boolean().optional().describe('Only check local card collisions and mapping scope. Overrides launch and wait; never clicks or confirms loading.'),
+      timeoutMs: z.number().int().min(1000).max(180000).optional(),
+      pollMs: z.number().int().min(250).max(10000).optional(),
     },
   },
-  async ({ file }) => {
-    if (!existsSync(file)) return { launched: false, error: "file not found", file };
-    const exe = studioExe();
-    if (!exe || !existsSync(exe)) return { launched: false, error: "Studio executable not found", exe };
-    const { spawn } = await import("node:child_process");
-    const child = spawn(exe, [file], { detached: true, stdio: "ignore" });
-    child.unref();
-    return { launched: true, exe, file, pid: child.pid };
-  },
+  async (args) => openMedia(args),
 );
 
 tool(

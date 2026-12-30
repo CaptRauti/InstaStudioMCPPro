@@ -15,6 +15,8 @@ param(
   [Parameter(Mandatory=$true)][string]$Action,
   [string]$Title = "Insta360 Studio",
   [int]$Hwnd = 0,
+  [long]$ExpectedHwnd = 0,
+  [uint32]$ExpectedOwner = 0,
   [int]$X = -1,
   [int]$Y = -1,
   [string]$Keys = "",
@@ -62,6 +64,8 @@ public class W32 {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out UIntPtr result);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
@@ -205,6 +209,25 @@ $h = Find-Target
 if ($h -eq [IntPtr]::Zero) {
   Write-Output (@{ ok = $false; error = "window not found"; title = $Title } | ConvertTo-Json -Compress)
   exit 1
+}
+
+# Ping without changing selection. IsHungAppWindow alone can lag a blocked UI.
+function Assert-ExpectedWindow {
+  if ($ExpectedHwnd -eq 0 -and $ExpectedOwner -eq 0) { return }
+  $actualOwner = [uint32]0
+  [void][W32]::GetWindowThreadProcessId($h, [ref]$actualOwner)
+  if ($ExpectedHwnd -ne [int64]$h -or $ExpectedOwner -eq 0 -or $ExpectedOwner -ne $actualOwner) {
+    Write-Output (@{ ok = $false; code = 'WINDOW_CHANGED'; error = 'Window identity changed; action refused' } | ConvertTo-Json -Compress)
+    exit 3
+  }
+}
+Assert-ExpectedWindow
+if ($Action -in @('capture','click','dblclick','scroll','rightdrag','atkeys','keymsg','keys','type','redraw')) {
+  $reply = [UIntPtr]::Zero
+  if ([W32]::IsHungAppWindow($h) -or [W32]::SendMessageTimeout($h, 0, [IntPtr]::Zero, [IntPtr]::Zero, 2, 1500, [ref]$reply) -eq [IntPtr]::Zero) {
+    Write-Output (@{ ok = $false; code = 'WINDOW_UNRESPONSIVE'; error = "Studio did not respond; $Action skipped. Wait for loading to finish before retrying." } | ConvertTo-Json -Compress)
+    exit 3
+  }
 }
 
 # Input sent to a disabled window is discarded by Windows without an error, so
@@ -505,7 +528,10 @@ function Send-TextMessage([IntPtr]$top, [int]$relX, [int]$relY, [string]$text) {
 $rect = Get-WinRect $h
 $cursor = New-Object W32+POINT
 [void][W32]::GetCursorPos([ref]$cursor)
+$ownerId = [uint32]0
+[void][W32]::GetWindowThreadProcessId($h, [ref]$ownerId)
 $info = @{
+  ownerPid = $ownerId
   ok = $true
   hwnd = [int64]$h
   left = $rect.Left; top = $rect.Top
@@ -537,6 +563,7 @@ switch ($Action) {
     Write-Output ($info | ConvertTo-Json -Compress)
   }
   "click" {
+    Assert-ExpectedWindow
     if ($Quiet) {
       $res = Send-MessageClick $h $X $Y $false $Direct $Button
       Start-Sleep -Milliseconds $SleepMs
@@ -802,6 +829,7 @@ switch ($Action) {
       [void][W32]::ShowWindow($h, 9)
       Start-Sleep -Milliseconds 400
     }
+
     if (-not $Out) { $Out = Join-Path $env:TEMP "studio_capture.png" }
     $w = $rect.Right - $rect.Left
     $hh = $rect.Bottom - $rect.Top
