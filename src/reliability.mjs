@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { discoverMovie } from './movie-resources.mjs';
 import { projectsRoot } from './pipeline.mjs';
 import { studioExe } from './studio-path.mjs';
-import { probeMedia } from './export-verify.mjs';
+import { inspectBoxes, probeMedia } from './export-verify.mjs';
 
 const run = promisify(execFile);
 const local = z.string().refine(p => isAbsolute(p) && !/^[/\\]{2}/.test(p), 'Use an absolute local path');
@@ -51,33 +51,56 @@ const positive = z.number().finite().positive();
 export const verifySchema = {
   file: local, width: positive.int().optional(), height: positive.int().optional(), fps: positive.optional(),
   frames: positive.int().optional(), duration: positive.optional(), requireAudio: z.boolean().optional(),
+  maxAudioDeltaMs: z.number().finite().nonnegative().optional().describe('Require first audio start and end within this many milliseconds of video. Stream metadata only.'),
   decode: z.boolean().optional(), timeoutMs: positive.int().max(7200000).optional(),
 };
-export async function verifyOutput({ file, width, height, fps, frames, duration, requireAudio = false, decode = true, timeoutMs = 900000 }) {
+export async function verifyOutput({ file, width, height, fps, frames, duration, requireAudio = false, maxAudioDeltaMs, decode = true, timeoutMs = 900000 }) {
   const fail = (code, next) => ({ ok: false, code, next });
   const snapshot = () => stat(file, { bigint: true }).then(s => s.isFile() && s.size > 0n ? `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}` : null, () => null);
   const before = await snapshot();
   if (!before) return fail('NO_OUTPUT', 'Check the destination and wait for the export to finish.');
-  const media = probeMedia(file, { retries: 0 });
-  if (!media?.width || !media.height || !(media.duration > 0) || !(media.fps > 0)) return fail('UNREADABLE_VIDEO', 'Check ffprobe, video stream and container finalization.');
+  // An error from a stale input is not a diagnosis of the current file.
+  // Keep the underlying failure for troubleshooting, not stale media/frames.
+  const settle = async (phase, result) => before === await snapshot() ? result : {
+    ...fail('OUTPUT_CHANGED', 'Retry verification after the file stops changing.'), phase,
+    ...(!result.ok && { priorCode: result.code }),
+  };
+  const { truncation, fragmented } = inspectBoxes(file);
+  if (truncation) return settle('container', { ...fail('OUTPUT_TRUNCATED', 'A declared container box extends beyond EOF. Wait for finalization and check the queue before retrying.'), truncation });
+  if (fragmented && frames == null && duration == null)
+    return settle('container', fail('EXPECTED_LENGTH_REQUIRED', 'A fragment can decode independently. Supply the intended frame count or duration in seconds.'));
+  const deadline = performance.now() + timeoutMs;
+  const remaining = () => Math.max(1, Math.ceil(deadline - performance.now()));
+  const media = probeMedia(file, { retries: 0, timeout: Math.min(120000,remaining()) });
+  if (performance.now() >= deadline) return settle('probe', fail('PROBE_TIMEOUT', 'Increase the verification budget.'));
+  if (!media?.width || !media.height || !(media.duration > 0) || !(media.fps > 0)) return settle('probe', fail('UNREADABLE_VIDEO', 'Check ffprobe, video stream and container finalization.'));
   const failures = [];
   if (width && media.width !== width) failures.push('width');
   if (height && media.height !== height) failures.push('height');
   if (fps && Math.abs(media.fps - fps) > 0.02) failures.push('fps');
   if (duration && Math.abs(media.duration - duration) > 1 / media.fps + 0.001) failures.push('duration');
   if (requireAudio && !media.hasAudio) failures.push('audio');
-  let decodedFrames = null;
-  if (decode || frames != null) {
-    try {
-      const { stdout } = await run('ffmpeg', ['-nostdin', '-v', 'error', '-xerror', '-abort_on', 'empty_output_stream', '-nostats', '-stats_period', '30', '-progress', 'pipe:1', '-i', file, '-map', '0:V:0', '-map', '0:a:0?', '-fps_mode', 'passthrough', '-f', 'null', '-'], { timeout: timeoutMs, windowsHide: true, maxBuffer: 4194304 });
-      decodedFrames = Number([...stdout.matchAll(/^frame=\s*(\d+)/gm)].at(-1)?.[1]);
-      if (!decodedFrames || !stdout.includes('progress=end')) return fail('INCOMPLETE_DECODE', 'Check the file and FFmpeg progress.');
-      if (frames && decodedFrames !== frames) failures.push('frames');
-    } catch (e) {
-      return fail(e.killed ? 'DECODE_TIMEOUT' : e.code === 'ENOENT' ? 'FFMPEG_MISSING' : 'DECODE_FAILED', 'Check FFmpeg and the source. Keep the output for diagnosis.');
+  if (maxAudioDeltaMs != null) {
+    if (!media.audioBounds) failures.push('audioBoundsUnavailable');
+    else {
+      if (Math.abs(media.audioBounds.startDeltaMs) > maxAudioDeltaMs) failures.push('audioStart');
+      if (Math.abs(media.audioBounds.endDeltaMs) > maxAudioDeltaMs) failures.push('audioEnd');
     }
   }
-  if (before !== await snapshot()) return fail('OUTPUT_CHANGED', 'Retry after the file stops changing.');
+  let decodedFrames = null;
+  if (decode || frames != null) {
+    const probed = await settle('probe', { ok:true });
+    if (!probed.ok) return probed;
+    if (performance.now() >= deadline) return fail('PROBE_TIMEOUT', 'Increase the verification budget.');
+    try {
+      const { stdout } = await run('ffmpeg', ['-nostdin', '-v', 'error', '-xerror', '-abort_on', 'empty_output_stream', '-nostats', '-stats_period', '30', '-progress', 'pipe:1', '-i', file, '-map', '0:V:0', '-map', '0:a:0?', '-fps_mode', 'passthrough', '-f', 'null', '-'], { timeout: remaining(), windowsHide: true, maxBuffer: 4194304 });
+      decodedFrames = Number([...stdout.matchAll(/^frame=\s*(\d+)/gm)].at(-1)?.[1]);
+      if (!decodedFrames || !stdout.includes('progress=end')) return settle('decode', fail('INCOMPLETE_DECODE', 'Check the file and FFmpeg progress.'));
+      if (frames && decodedFrames !== frames) failures.push('frames');
+    } catch (e) {
+      return settle('decode', fail(e.killed ? 'DECODE_TIMEOUT' : e.code === 'ENOENT' ? 'FFMPEG_MISSING' : 'DECODE_FAILED', 'Check FFmpeg and the source. Keep the output for diagnosis.'));
+    }
+  }
   const { file: ignored, ...info } = media;
-  return { ok: failures.length === 0, code: failures.length ? 'OUTPUT_MISMATCH' : 'OK', failures, decodedFrames, media: info };
+  return settle(decodedFrames === null ? 'probe' : 'decode', { ok: failures.length === 0, code: failures.length ? 'OUTPUT_MISMATCH' : 'OK', failures, decodedFrames, media: info });
 }

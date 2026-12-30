@@ -11,9 +11,42 @@
  * out), so the logic is unit tested without Studio, ffprobe or a file on disk.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
-
 import path from "node:path";
+import { existsSync, openSync, closeSync, fstatSync, readSync } from "node:fs";
+
+// Fast-start files can advertise the full timeline before mdat has arrived.
+// Only report a provable extent overrun. Unknown layouts, open-ended boxes
+// and the scan limit are NOT evidence of either completeness or damage.
+export function boxOverrun(file) {
+  return inspectBoxes(file).truncation;
+}
+
+export function inspectBoxes(file) {
+  let fragmented = false;
+  let fd;
+  try {
+    fd = openSync(file, 'r');
+    const size = fstatSync(fd).size;
+    const header = Buffer.alloc(16);
+    let offset = 0;
+    for (let i = 0; i < 4096 && offset + 8 <= size; i++) {
+      const read = readSync(fd, header, 0, 16, offset);
+      if (read < 8) break;
+      const box = header.toString('latin1', 4, 8);
+      if (!i && box !== 'ftyp') break;
+      const short = header.readUInt32BE();
+      if (!short || (short === 1 && read < 16)) break;
+      const length = short === 1 ? header.readBigUInt64BE(8) : BigInt(short);
+      if (length < (short === 1 ? 16n : 8n)) break;
+      const missing = length - BigInt(size - offset);
+      if (missing > 0n) return { fragmented, truncation: { box, offset, missingBytes: missing <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(missing) : missing.toString() } };
+      if (box === 'moof') fragmented = true;
+      offset += Number(length);
+    }
+  } catch { /* Leave file access errors to the existing probe. */ }
+  finally { if (fd !== undefined) closeSync(fd); }
+  return { fragmented, truncation: null };
+}
 
 const RATE_TOLERANCE = 0.02;
 
@@ -183,7 +216,7 @@ export function compareExport(settings, probe) {
  * file. Returns null (never throws) when the file cannot be read at all, since a
  * missing probe is a reported unknown, not a crash.
  */
-export function probeMedia(file, { ffprobe = DEFAULT_FFPROBE, retries = 2, sleepMs = 700 } = {}) {
+export function probeMedia(file, { ffprobe = DEFAULT_FFPROBE, retries = 2, sleepMs = 700, timeout = 120000 } = {}) {
   if (!file || !existsSync(file)) return null;
   for (let attempt = 0; ; attempt++) {
     try {
@@ -193,14 +226,14 @@ export function probeMedia(file, { ffprobe = DEFAULT_FFPROBE, retries = 2, sleep
           "-v",
           "error",
           "-show_entries",
-          "stream=codec_type,codec_name,codec_tag_string,width,height,r_frame_rate,avg_frame_rate,nb_frames,duration,bit_rate,pix_fmt,color_transfer,color_primaries,color_space,channels,sample_rate:stream_disposition=attached_pic:stream_side_data=side_data_type",
+          "stream=codec_type,codec_name,codec_tag_string,width,height,r_frame_rate,avg_frame_rate,nb_frames,start_time,duration,bit_rate,pix_fmt,color_transfer,color_primaries,color_space,channels,sample_rate:stream_disposition=attached_pic:stream_side_data=side_data_type",
           "-show_entries",
           "format=format_name,duration,bit_rate",
           "-of",
           "json",
           file,
         ],
-        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true, timeout: 120000 },
+        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true, timeout },
       );
       const info = JSON.parse(raw);
       const streams = info.streams ?? [];
@@ -231,6 +264,7 @@ export function probeMedia(file, { ffprobe = DEFAULT_FFPROBE, retries = 2, sleep
         bitRate: Number(v.bit_rate ?? info.format?.bit_rate ?? 0) || null,
         container: info.format?.format_name ?? null,
         hasAudio: streams.some((x) => x.codec_type === "audio"),
+        audioBounds: audioBounds(v, streams.find(x => x.codec_type === 'audio')),
         audio: streams.filter(x => x.codec_type === 'audio').map(x => ({ codec:x.codec_name, channels:x.channels, sampleRate:Number(x.sample_rate) || null })),
         color: { pixelFormat:v.pix_fmt ?? null, transfer:v.color_transfer ?? null,
           primaries:v.color_primaries ?? null, matrix:v.color_space ?? null,
@@ -242,4 +276,15 @@ export function probeMedia(file, { ffprobe = DEFAULT_FFPROBE, retries = 2, sleep
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, sleepMs);
     }
   }
+}
+
+// Container duration can conceal early audio endings. Use only stream timing.
+export function audioBounds(video, audio) {
+  if (!audio || !video) return null;
+  const fields = [video.start_time, video.duration, audio.start_time, audio.duration];
+  if (fields.some(x => !['number','string'].includes(typeof x) || !String(x).trim())) return null;
+  const [v, vd, a, ad] = fields.map(Number);
+  if (![v,vd,a,ad].every(Number.isFinite) || vd <= 0 || ad <= 0) return null;
+  const ms = x => Math.round(x * 1e6) / 1000 || 0;
+  return { startDeltaMs: ms(a-v), endDeltaMs: ms(a-v+ad-vd) };
 }

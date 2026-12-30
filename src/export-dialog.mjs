@@ -256,6 +256,8 @@ export const isPickerField = (label) => PICKER_FIELDS.includes(label);
  * it would be watched for a file that can never appear there.
  */
 export function parseDialogDir(raw) {
+  // Never interpret a visually abbreviated path as a real directory.
+  if (typeof raw !== 'string' || /[\u2026\u22ef\u2025\uFE19]|\.(?:\s*\.){2}|\.\s+\./u.test(raw)) return "";
   const s = String(raw ?? "")
     .trim()
     .replace(/^["'\u201e\u201c]+|["'\u201e\u201c]+$/g, "")
@@ -276,10 +278,16 @@ export function parseDialogDir(raw) {
  * is what `runExport` watches. Returns null when the dialog shows nothing usable,
  * so the caller can fall back and say which it did.
  */
-export function dialogOutDir({ title = "Insta360 Studio" } = {}) {
+export function confirmDialogCapture(expected, captured, current) {
+  if (![expected?.hwnd, expected?.ownerPid].every(n=>Number.isSafeInteger(n) && n>0) ||
+      ![captured,current].every(w=>w?.hwnd===expected.hwnd && w?.ownerPid===expected.ownerPid))
+    throw Object.assign(Error('Export path OCR window changed; export not started'), {code:'WINDOW_CHANGED'});
+}
+
+export function dialogOutDir({ title = "Insta360 Studio", expectedWindow } = {}) {
   let raw = null;
   try {
-    raw = readDialog({ title }).fields?.Pfad?.value ?? null;
+    raw = readDialog({ title, expectedWindow }).fields?.Pfad?.value ?? null;
   } catch {
     return null;
   }
@@ -293,12 +301,28 @@ export function dialogOutDir({ title = "Insta360 Studio" } = {}) {
   return dir;
 }
 
-export function readDialog({ title = "Insta360 Studio" } = {}) {
+// Whole-window OCR misreads drive separators and B/8 even on short values.
+// Require agreement at two scales; never complete a clipped value from outDir.
+export function readExportText(png, row, read = zoomOcr) {
+  if (/[…⋯‥︙]|\.\s*\./u.test(row.value)) return '';
+  const { x, y } = row.click;
+  const values = [3, 4].map(factor => {
+    const strip = read(png, { x:x-92, y:y-14, w:234, h:28, factor });
+    if (!strip?.ok || !strip.words?.length) return '';
+    return strip.words.map(w => w.text).join(' ').trim();
+  });
+  return values[0] === values[1] ? values[0] : '';
+}
+
+export function readDialog({ title = "Insta360 Studio", expectedWindow } = {}) {
   const frame = snap(title);
   const fields = {};
   for (const name of CONTROLS) {
     const row = rowFor(frame.ocr, name, { png: frame.planeFile });
-    if (row) fields[name] = { value: row.value, click: row.click };
+    if (row) fields[name] = {
+      value: TEXT_FIELDS.includes(name) ? readExportText(frame.planeFile, row) : row.value,
+      click: row.click,
+    };
   }
   // The `Medienverarbeitung:` group is read from the same frame: its rows are
   // checkboxes and carry no value cell, so `rowFor` cannot see them, and a second
@@ -310,9 +334,11 @@ export function readDialog({ title = "Insta360 Studio" } = {}) {
       row.state = checkState(row.mean);
     }
   }
+  const current = windowInfo(title);
+  if (expectedWindow !== undefined) confirmDialogCapture(expectedWindow, frame.file.window, current);
   return {
     ok: true,
-    window: windowInfo(title),
+    window: current,
     screenshot: frame.planeFile,
     fields,
     processing: group,

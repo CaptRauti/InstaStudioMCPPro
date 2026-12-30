@@ -44,6 +44,9 @@ export function summarize(data) {
 
 // Only the operator selects a file, once at startup. Never follow media references.
 export async function inspect(file) {
+  return summarize(await readTimeline(file));
+}
+export async function readTimeline(file) {
   const limit = 16 * 1024 * 1024;
   if (!isAbsolute(file) || extname(file).toLowerCase() !== '.insproj' || !(await stat(file)).isFile()) throw new Error('Expected timeline file');
   const handle = await open(file, 'r');
@@ -58,6 +61,6 @@ export async function inspect(file) {
       used += bytesRead;
     }
     if (used !== info.size) throw new Error('File changed');
-    return summarize(JSON.parse(buffer.toString('utf8', 0, used).replace(/^\uFEFF/, '')));
+    return JSON.parse(buffer.toString('utf8', 0, used).replace(/^\uFEFF/, ''));
   } finally { await handle.close(); }
 }

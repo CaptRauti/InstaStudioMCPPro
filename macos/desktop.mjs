@@ -6,7 +6,13 @@ import { promisify } from 'node:util';
 import { isAbsolute, join, delimiter } from 'node:path';
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { status, inspect } from './inspect.mjs';
+import { status, inspect, readTimeline } from './inspect.mjs';
+import * as color from '../src/ilog.mjs';
+import { tracking } from '../src/capabilities.mjs';
+import { forkSchema, forkDraft } from '../src/scratch-fork.mjs';
+import { bakeSchema, bakeDeepTrack } from '../src/deeptrack-bake.mjs';
+import { inspectProfile } from '../src/media-profile.mjs';
+import { gpxCoverage } from '../src/gpx.mjs';
 import { probe, highlights } from '../src/highlights.mjs';
 import { analyzeRhythm } from '../src/rhythm.mjs';
 import { startMontage, montageStatus, batch, selection } from '../src/montage.mjs';
@@ -21,7 +27,7 @@ if (mac) {
   process.env.PATH = [process.env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(delimiter);
   process.env.INSTA360_PYTHON ||= 'python3';
 }
-const server = new McpServer({ name:'insta-studio-mcp-macos', version:'2.2.0-preview.1' });
+const server = new McpServer({ name:'insta-studio-mcp-macos', version:'2.3.0-rc.1' });
 function tool(name, description, inputSchema, fn, readOnlyHint=false) {
   server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint}},async input => {
     try { return {content:[{type:'text',text:JSON.stringify(await fn(input))}]}; }
@@ -62,4 +68,21 @@ tool('studio_tour_preview','Plan or render reviewed flat footage to new outputs.
 tool('studio_director_mode','Use clear only after human review. Only use music with confirmed rights. Plan or render alternate cuts with QC.',modeSchema,directorMode);
 tool('studio_privacy','Detect or pixelate people and faces. Silent output. Review manually; detection may miss people.',privacySchema,privacy);
 tool('studio_dialogue','Estimate speech or mix ducked music with dialogue retained. Confirm rights only on explicit approval.',dialogueSchema,dialogue);
+for (const [name,key,description,readOnly] of [
+  ['ilog_detect','detect','Check explicit profile metadata; unknown is not Standard.',true],
+  ['lut_list','list','List local cubes in an explicit directory.',true],
+  ['lut_preview','preview','Compare original and LUT in a new PNG. Supply an explicit cube.'],
+  ['lut_apply','apply','Grade flat footage to a new HEVC file. Supply a cube in custom mode.'],
+  ['lut_batch','batch','Process flat clips sequentially. Review individual results.'],
+  ['color_audit','audit','Measure RGB means and clipping of one frame.',true],
+  ['color_match','match','Approximate SDR midtone match to a reference in a new MP4.']
+]) tool('studio_'+name,description,key==='list'?{directory:file}:color.schemas[key],color[key],readOnly);
+tool('studio_deeptrack_read','Read saved segments, not live tracking.',{path:file,offset:z.number().int().nonnegative().optional(),limit:z.number().int().min(1).max(200).optional()},async a=>tracking(await readTimeline(a.path),a.offset,a.limit),true);
+tool('studio_deeptrack_bake','Convert saved tracking to temporary view-track JSON.',bakeSchema.shape,bakeDeepTrack);
+tool('studio_media_profile','Inspect a copied JSON .insprj and preview changes without writing.',{file,index:z.number().int().nonnegative().optional(),directionLock:z.boolean().optional(),stitching:z.enum(['ai','optical']).optional()},a=>inspectProfile(a),true);
+tool('studio_scratch_fork','Edit a self-contained scratch copy only. No Studio registration, import or export.',forkSchema.shape,a=>forkDraft(a,{prefs:()=>({paths:{}}),lookup:async()=>({})}));
+tool('studio_gpx_coverage','Compare GPX with probed video duration. Include a timezone in videoStart.',{
+  video:file,file,videoStart:z.string().datetime({offset:true}),offsetMs:z.number().int().min(-86400000).max(86400000).optional(),
+  maxGapMs:z.number().int().positive().optional(),profile:z.boolean().optional(),window:z.object({fromMs:z.number().nonnegative(),toMs:z.number().positive()}).optional()
+},async a=>gpxCoverage(a,(await probe(a.video)).duration),true);
 await server.connect(new StdioServerTransport());

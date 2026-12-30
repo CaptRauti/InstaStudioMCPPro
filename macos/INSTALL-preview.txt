@@ -1,5 +1,6 @@
-Insta Studio MCP Pro | macOS 2.2.0 preview 1
-NOT TESTED ON A REAL MAC. Apple Silicon and Intel compatibility is unverified.
+Insta Studio MCP Pro | macOS 2.3.0 RC 1 | Developer Preview
+No manual Mac or Studio acceptance test. Native Studio export is Windows only.
+Install Python 3.11+ with SQLite deserialize support. Use FFmpeg with libx265 for HEVC grading.
 Report success or problems: https://github.com/CaptRauti/InstaStudioMCPPro/issues/new?template=macos-preview.yml
 Remove personal paths and secrets. Do not attach real media or project files.
 Independent software. Not affiliated with or supported by Insta360.
@@ -14,6 +15,8 @@ This verifies package files, installs locked npm dependencies locally and runs a
 
 Use absolute local paths. The server has the file access of your account. Only share trusted media with it. To request opening media in the background, install Insta360 Studio in /Applications or ~/Applications, or configure STUDIO_APP with the absolute .app path. A successful launch request is not proof of import. Read a copy of a timeline .insproj with studio_timeline_summary. No Studio database writes, UI control, native export, proprietary stitching or gRPC automation. Use flat video exported from Studio for editing.
 
-Tools: studio_status, studio_open_media, studio_timeline_summary, studio_media_probe, studio_highlights, studio_music_beats, studio_montage, studio_montage_status, studio_tour_preview, studio_director_mode, studio_privacy, studio_dialogue.
+Original tools: studio_status, studio_open_media, studio_timeline_summary, studio_media_probe, studio_highlights, studio_music_beats, studio_montage, studio_montage_status, studio_tour_preview, studio_director_mode, studio_privacy, studio_dialogue.
+New: studio_ilog_detect, studio_lut_list, studio_lut_preview, studio_lut_apply, studio_lut_batch, studio_color_audit, studio_color_match. Supply a local directory for listing and an explicit .cube in custom mode. I-Log is experimental.
+New: studio_deeptrack_read, studio_deeptrack_bake, studio_media_profile, studio_scratch_fork, studio_gpx_coverage. Use only disposable, self-contained project copies. No live tracking. Save temporary results separately. For GPX pass video, file (GPX), and videoStart with a timezone. No automatic discovery of Mac Studio assets is guaranteed.
 
 Start with studio_media_probe on a local MP4. For studio_director_mode supply ranges [{file,in,out,review}], seconds and a fresh output MP4. Times are seconds. Use review=clear only after human review. Defaults to planning; render=true exports with camera audio muted. Other montage tools do not enforce review. Privacy pixelation creates silent copies; face, person and speech detection can miss subjects or report false positives. Check results before sharing. Only confirm music permission after checking rights. No legal verification is performed.

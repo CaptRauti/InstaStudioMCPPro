@@ -33,7 +33,7 @@ function flatten(lines) {
  * @returns {{ok: boolean, lang?: string, width?: number, height?: number,
  *            lines?: Array, words?: Array, error?: string}}
  */
-export function ocrImage(file, { lang } = {}) {
+export function ocrImage(file, { lang, timeout = 120000 } = {}) {
   if (!file || !existsSync(file)) return { ok: false, error: `image not found: ${file}` };
   const args = [...PS, "-Image", file];
   if (lang) args.push("-Lang", lang);
@@ -42,7 +42,7 @@ export function ocrImage(file, { lang } = {}) {
   try {
     stdout = execFileSync("powershell", args, {
       encoding: "utf8",
-      timeout: 120000,
+      timeout,
       windowsHide: true,
       maxBuffer: 32 * 1024 * 1024,
     });

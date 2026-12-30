@@ -1,12 +1,14 @@
-# Insta Studio MCP Pro · macOS Developer Preview 1
+# Insta Studio MCP Pro · macOS 2.3.0 RC 1 (Developer Preview)
 
 **Independent project by CaptRauti. Not affiliated with, endorsed by or supported by Insta360.**
 
-**Not tested on a real Mac.** Neither Apple Silicon nor Intel has been verified. This is a Node.js stdio server, not a signed app. The 12-tool preview can write media files and request that Studio open a clip. It does not automate the Studio UI, modify Studio timelines, stitch camera footage or run native exports.
+**24 tools, no manual Studio acceptance on macOS.** This Node.js stdio server is not a signed app. It can write media, create temporary project variants and request that Studio open a clip. It does not automate Studio's UI, stitch footage or run native Studio exports.
+
+New since Preview 1: inspect JSON media profiles and saved Deep Track segments, bake existing tracking into keyframes, edit disposable scratch copies and compare video duration with GPX timestamps. For color work, use a local `.cube` in custom mode. Automatic Windows asset discovery does not carry over. See [the full tool list](INSTALL-preview.txt). Use Python 3.11+ with SQLite deserialize and FFmpeg with libx265 for HEVC grading.
 
 ## Try the packaged server
 
-Download the named ZIP from [Preview 1](https://github.com/CaptRauti/InstaStudioMCPPro/releases/tag/v2.2.0-macos-preview.1), not the automatic source archive. Read [installation and dependencies](INSTALL-preview.txt), then run `bash setup.command` inside the extracted folder. The smoke test uses generated footage and does not need Studio. Use disposable files for further tests.
+Download the macOS ZIP from [RC 1](https://github.com/CaptRauti/InstaStudioMCPPro/releases/tag/v2.3.0-rc.1), not the automatic source archive. Read [installation and dependencies](INSTALL-preview.txt), then run `bash setup.command` inside the extracted folder. The smoke test uses generated footage and does not need Studio. Use disposable files for further tests.
 
 ## Build from a checkout
 
